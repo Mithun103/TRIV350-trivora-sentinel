@@ -12,7 +12,8 @@ from app.ai.schemas import Runbook
 
 logger = logging.getLogger(__name__)
 
-_RUNBOOKS_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "runbooks"
+RUNBOOKS_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "runbooks"
+_RUNBOOKS_DIR = RUNBOOKS_DIR
 _FRONTMATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", re.DOTALL)
 
 
@@ -55,6 +56,50 @@ def load_runbooks(runbooks_dir: Path | None = None) -> list[Runbook]:
         if parsed is not None:
             books.append(parsed)
     return books
+
+
+def _resolve_runbook_path(filename: str, runbooks_dir: Path | None = None) -> Path:
+    """Resolve and validate a single .md runbook path inside the runbooks directory."""
+    clean = Path(str(filename or "").strip()).name
+    if not clean or not clean.lower().endswith(".md"):
+        raise ValueError("A valid .md runbook filename is required")
+    directory = (runbooks_dir or _RUNBOOKS_DIR).resolve()
+    candidate = (directory / clean).resolve()
+    if candidate.parent != directory:
+        raise ValueError("Invalid runbook filename")
+    if not candidate.is_file():
+        raise FileNotFoundError(f"Runbook file not found: {clean}")
+    return candidate
+
+
+def _serialize_runbook_file(path: Path) -> dict:
+    """Read raw markdown and frontmatter metadata for one .md runbook."""
+    raw_markdown = path.read_text(encoding="utf-8-sig")
+    parsed = _parse_runbook(path)
+    return {
+        "filename": path.name,
+        "id": parsed.id if parsed else path.stem,
+        "title": parsed.title if parsed else path.stem,
+        "branches": parsed.branches if parsed else [],
+        "triggers": parsed.triggers if parsed else [],
+        "keywords": parsed.keywords if parsed else [],
+        "content": parsed.content if parsed else raw_markdown.strip(),
+        "raw_markdown": raw_markdown,
+        "bytes": path.stat().st_size,
+    }
+
+
+def list_runbook_files(runbooks_dir: Path | None = None) -> list[dict]:
+    """List available .md runbook files with parsed metadata and markdown content."""
+    directory = runbooks_dir or _RUNBOOKS_DIR
+    if not directory.exists():
+        return []
+    return [_serialize_runbook_file(path) for path in sorted(directory.glob("*.md")) if path.is_file()]
+
+
+def get_runbook_file(filename: str, runbooks_dir: Path | None = None) -> dict:
+    """Read one validated .md runbook file by filename."""
+    return _serialize_runbook_file(_resolve_runbook_path(filename, runbooks_dir))
 
 
 def _build_search_corpus(watcher_result: dict, snapshot: dict) -> str:

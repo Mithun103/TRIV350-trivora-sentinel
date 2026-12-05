@@ -14,7 +14,7 @@ const FILTERS = [
 const OPEN_SET = new Set(["pending", "assigned", "mitigated", "escalated"]);
 const RESOLVED_SET = new Set(["resolved", "escalated_resolved"]);
 
-export default function Incidents({ data, onEscalate, onOpenAdaption, onUpdateOutcome }) {
+export default function Incidents({ data, onEscalate, onAuthorRunbook, onUpdateOutcome }) {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState("");
@@ -252,11 +252,11 @@ export default function Incidents({ data, onEscalate, onOpenAdaption, onUpdateOu
                                 <span>Escalate to Slack</span>
                               </Button>
                             )}
-                            {onOpenAdaption && (
+                            {onAuthorRunbook && (
                               <Button
                                 variant="secondary"
                                 size="sm"
-                                onClick={() => onOpenAdaption(id)}
+                                onClick={() => onAuthorRunbook(id)}
                               >
                                 <BookPlus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                                 <span>Author Runbook</span>

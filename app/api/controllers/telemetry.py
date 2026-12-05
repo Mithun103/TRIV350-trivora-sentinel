@@ -14,7 +14,8 @@ from pydantic import BaseModel
 
 import app.config as cfg
 from app.ai import analyze_with_ai
-from app.services.adaption_service import draft_runbook_with_adaption, sync_incidents_dataset_to_adaption
+from app.ai.runbook_loader import RUNBOOKS_DIR, list_runbook_files
+from app.services.adaption_service import ingest_runbook_to_adaption
 from app.services.eks_service import collect
 from app.services.incident_memory import assign_incident, escalate_incident, list_incidents, update_incident_outcome
 from app.services.monitor_worker import (
@@ -290,10 +291,15 @@ class RunbookCreateRequest(BaseModel):
     mark_resolved: bool = True
 
 
+@router.get("/runbooks", summary="List available Markdown runbooks in data/runbooks")
+async def get_runbooks_list() -> JSONResponse:
+    items = await asyncio.to_thread(list_runbook_files)
+    return JSONResponse({"runbooks": items})
+
+
 @router.post("/runbooks", summary="Save a new Markdown runbook from an escalated incident")
 async def create_runbook_md(body: RunbookCreateRequest) -> JSONResponse:
     import re
-    from pathlib import Path
     import yaml
 
     title = body.title.strip()
@@ -301,7 +307,7 @@ async def create_runbook_md(body: RunbookCreateRequest) -> JSONResponse:
     if not title or not content:
         raise HTTPException(status_code=400, detail="title and content are required")
 
-    rb_dir = Path(__file__).resolve().parent.parent.parent / "data" / "runbooks"
+    rb_dir = RUNBOOKS_DIR
     rb_dir.mkdir(parents=True, exist_ok=True)
     max_num = 11
     for p in rb_dir.glob("RB-*.md"):
@@ -340,30 +346,17 @@ async def create_runbook_md(body: RunbookCreateRequest) -> JSONResponse:
     return JSONResponse({"runbook_id": rb_id, "filename": filename, "incident": updated_inc})
 
 
-class AdaptionDraftRequest(BaseModel):
-    incident_id: str
+class AdaptionIngestRequest(BaseModel):
+    filename: str
 
 
-@router.post("/adaption/draft-runbook", summary="Synthesize a runbook draft via Adaption Responses API")
-async def adaption_draft_runbook(body: AdaptionDraftRequest) -> JSONResponse:
-    _, items = await asyncio.to_thread(list_incidents, 50)
-    inc = next((it for it in items if it.get("incident_id") == body.incident_id), None)
-    if not inc:
-        raise HTTPException(status_code=404, detail=f"Incident {body.incident_id!r} not found")
+@router.post("/adaption/ingest-runbook", summary="Ingest one selected .md runbook into Adaption Adaptive Data")
+async def adaption_ingest_runbook(body: AdaptionIngestRequest) -> JSONResponse:
     try:
-        draft = await asyncio.to_thread(draft_runbook_with_adaption, inc)
-        return JSONResponse(draft)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Adaption Responses API error: {exc}") from exc
-
-
-@router.post("/adaption/sync-dataset", summary="Export incident memory dataset to Adaption Adaptive Data")
-async def adaption_sync_dataset() -> JSONResponse:
-    try:
-        res = await asyncio.to_thread(sync_incidents_dataset_to_adaption, 25)
+        res = await asyncio.to_thread(ingest_runbook_to_adaption, body.filename)
         return JSONResponse(res)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:

@@ -10,6 +10,7 @@ import LogsPanel from "../components/LogsPanel";
 import SrePanel from "../components/SrePanel";
 import Incidents from "../components/Incidents";
 import AdaptionModal from "../components/AdaptionModal";
+import RunbookModal from "../components/RunbookModal";
 import { Tab } from "../components/ui";
 
 const EASE = [0.16, 1, 0.3, 1];
@@ -25,7 +26,8 @@ export default function Dashboard() {
   const t = useTelemetry();
   const [searchParams, setSearchParams] = useSearchParams();
   const [adaptionOpen, setAdaptionOpen] = useState(false);
-  const [adaptionIncId, setAdaptionIncId] = useState("");
+  const [runbookOpen, setRunbookOpen] = useState(false);
+  const [runbookIncId, setRunbookIncId] = useState("");
   const podFilter = searchParams.get("pod") || "";
   const rawView = searchParams.get("view") || "workloads";
   const view = VIEWS.some((v) => v.id === rawView) ? rawView : "workloads";
@@ -42,9 +44,11 @@ export default function Dashboard() {
   const setPodFilter = (next) => updateParams({ pod: next });
   const setView = (next) => updateParams({ view: next === "workloads" ? "" : next });
 
-  const openAdaption = (incId = "") => {
-    setAdaptionIncId(incId);
-    setAdaptionOpen(true);
+  const openAdaption = () => setAdaptionOpen(true);
+
+  const openRunbook = (incId = "") => {
+    setRunbookIncId(incId);
+    setRunbookOpen(true);
   };
 
   const podsCount = (t.tel.pods || []).length;
@@ -132,7 +136,7 @@ export default function Dashboard() {
                     <Incidents
                       data={t.incidents}
                       onEscalate={t.escalateIncident}
-                      onOpenAdaption={openAdaption}
+                      onAuthorRunbook={openRunbook}
                       onUpdateOutcome={t.updateIncidentOutcome}
                     />
                   )}
@@ -147,14 +151,20 @@ export default function Dashboard() {
         </div>
 
         <AdaptionModal
-          key={`${adaptionOpen}-${adaptionIncId}`}
+          key={adaptionOpen ? "adaption-open" : "adaption-closed"}
           open={adaptionOpen}
           onClose={() => setAdaptionOpen(false)}
+          onFetchRunbooks={t.fetchRunbooks}
+          onIngestRunbook={t.ingestRunbookToAdaption}
+        />
+
+        <RunbookModal
+          key={`${runbookOpen}-${runbookIncId}`}
+          open={runbookOpen}
+          onClose={() => setRunbookOpen(false)}
           incidents={t.incidents.items}
-          initialIncidentId={adaptionIncId}
-          onDraftAdaption={t.draftRunbookWithAdaption}
+          initialIncidentId={runbookIncId}
           onSaveRunbook={t.saveRunbook}
-          onSyncAdaption={t.syncDatasetToAdaption}
         />
       </div>
     </MotionConfig>

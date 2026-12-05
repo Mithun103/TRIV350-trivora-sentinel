@@ -1,105 +1,91 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Sparkles, X, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, FileText, RefreshCw, X } from "lucide-react";
 import { AdaptionLogo } from "./Brand";
-import { Button, Field, SelectField, Tag } from "./ui";
+import { Button, Field, Tag } from "./ui";
 
 const EASE = [0.16, 1, 0.3, 1];
 
 export default function AdaptionModal({
   open,
   onClose,
-  incidents = [],
-  initialIncidentId = "",
-  onDraftAdaption,
-  onSaveRunbook,
-  onSyncAdaption,
+  onFetchRunbooks,
+  onIngestRunbook,
 }) {
-  const [incId, setIncId] = useState(initialIncidentId || "");
-  const [title, setTitle] = useState("");
-  const [keywords, setKeywords] = useState("");
-  const [content, setContent] = useState(
-    "## Root Cause & Symptoms\n- \n\n## Guaranteed Fix\n- `kubectl ...`\n\n## Verify\n- Confirm pod Ready=True and error rate < 1%."
-  );
-  const [markResolved, setMarkResolved] = useState(true);
-  const [busy, setBusy] = useState("");
+  const [runbooks, setRunbooks] = useState([]);
+  const [selectedFile, setSelectedFile] = useState("");
+  const [query, setQuery] = useState("");
+  const [loadingList, setLoadingList] = useState(Boolean(open));
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
-  const selectIncident = (id) => {
-    setIncId(id);
-    setError("");
-    setStatusMsg("");
-    const found = incidents.find((it) => it.incident_id === id);
-    if (!found) return;
-    setTitle(
-      found.root_cause
-        ? String(found.root_cause).slice(0, 72)
-        : `${found.deployment || found.pod || "Service"} recovery`
-    );
-    setKeywords(
-      [found.deployment, found.predicted_branch, ...(found.rules || [])].filter(Boolean).join(", ")
-    );
-    setContent(
-      `## Root Cause & Symptoms\n- ${found.diagnosis || found.root_cause || "Escalated incident"}\n\n## Guaranteed Fix\n1. Inspect container env & live logs.\n2. Apply verified remediation command.\n\n## Verify\n- Confirm pod Ready=True and error rate < 1%.`
-    );
-  };
-
-  const handleSynthesize = async () => {
-    if (!onDraftAdaption || !incId) return;
-    setBusy("draft");
-    setError("");
-    setStatusMsg("");
-    try {
-      const d = await onDraftAdaption(incId);
-      if (d.title) setTitle(d.title);
-      if (Array.isArray(d.keywords)) setKeywords(d.keywords.join(", "));
-      if (d.content) setContent(d.content);
-      setStatusMsg(`Synthesized SOP trajectory via Adaption Responses API (${d.model})`);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy("");
-    }
-  };
-
-  const handleSaveAndSync = async () => {
-    if (!onSaveRunbook) return;
-    if (!title.trim() || !content.trim()) {
-      setError("Runbook title and Markdown content are required.");
-      return;
-    }
-    const found = incidents.find((it) => it.incident_id === incId);
-    setBusy("sync");
-    setError("");
-    setStatusMsg("");
-    try {
-      const rbRes = await onSaveRunbook({
-        incident_id: incId || "",
-        title: title.trim(),
-        triggers: found?.rules || [],
-        keywords: keywords
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-        content: content.trim(),
-        mark_resolved: Boolean(incId && markResolved),
+  useEffect(() => {
+    if (!open || !onFetchRunbooks) return;
+    let cancelled = false;
+    onFetchRunbooks()
+      .then((items) => {
+        if (cancelled) return;
+        setRunbooks(items);
+        setSelectedFile((prev) =>
+          prev && items.some((r) => r.filename === prev) ? prev : items[0]?.filename || ""
+        );
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingList(false);
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, onFetchRunbooks]);
 
-      let syncNote = "";
-      if (onSyncAdaption && incidents.length > 0) {
-        try {
-          const ds = await onSyncAdaption();
-          syncNote = ` · Synced ${ds.rows} trajectories to Adaptive Data (${ds.dataset_id.slice(0, 8)})`;
-        } catch (syncErr) {
-          syncNote = ` · Corpus sync deferred (${syncErr.message})`;
-        }
+  const reloadRunbooks = async () => {
+    if (!onFetchRunbooks) return;
+    setLoadingList(true);
+    setError("");
+    try {
+      const items = await onFetchRunbooks();
+      setRunbooks(items);
+      if (!items.some((r) => r.filename === selectedFile)) {
+        setSelectedFile(items[0]?.filename || "");
       }
-      setStatusMsg(`Committed ${rbRes.filename} (${rbRes.runbook_id})${syncNote}`);
     } catch (e) {
       setError(e.message);
     } finally {
-      setBusy("");
+      setLoadingList(false);
+    }
+  };
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return runbooks;
+    return runbooks.filter((rb) =>
+      `${rb.id} ${rb.filename} ${rb.title} ${(rb.keywords || []).join(" ")}`.toLowerCase().includes(q)
+    );
+  }, [runbooks, query]);
+
+  const selected = useMemo(
+    () => runbooks.find((r) => r.filename === selectedFile) || filtered[0] || null,
+    [runbooks, filtered, selectedFile]
+  );
+
+  const handleIngest = async (filename) => {
+    const target = filename || selected?.filename;
+    if (!onIngestRunbook || !target) return;
+    setBusy(true);
+    setError("");
+    setStatusMsg("");
+    try {
+      const res = await onIngestRunbook(target);
+      const ds = res.dataset_id ? String(res.dataset_id).slice(0, 8) : "uploaded";
+      setStatusMsg(`Ingested ${res.filename} (${res.rows} record) into Adaptive Data (${ds})`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -121,11 +107,10 @@ export default function AdaptionModal({
             transition={{ duration: 0.18, ease: EASE }}
             role="dialog"
             aria-modal="true"
-            aria-label="Adaption Adaptive Learning & Runbook Sync"
+            aria-label="Adaption Adaptive Data Runbook Ingest"
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-3xl overflow-hidden rounded-xl border border-rule-2 bg-gradient-to-b from-[#14141a] to-paper-3 shadow-[0_28px_70px_-15px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.06)]"
+            className="relative w-full max-w-4xl overflow-hidden rounded-xl border border-rule-2 bg-gradient-to-b from-[#14141a] to-paper-3 shadow-[0_28px_70px_-15px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.06)]"
           >
-            {/* Header */}
             <div className="flex items-center justify-between gap-3 border-b border-rule px-6 py-4">
               <div className="flex items-center gap-3">
                 <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-rule-2 bg-paper-2">
@@ -133,27 +118,37 @@ export default function AdaptionModal({
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="display-wide text-sm font-medium text-ink">
-                      Adaption Labs · Adaptive Loop
+                    <h2 className="text-[15px] font-semibold tracking-tight text-ink">
+                      Adaption Labs · Adaptive Data Ingest
                     </h2>
-                    <Tag t="info">{incidents.length} trajectories</Tag>
+                    <Tag t="info">{runbooks.length} .md runbooks</Tag>
                   </div>
-                  <p className="mt-0.5 text-[11px] text-muted">
-                    AutoScientist SFT/DPO Corpus · Responses Synthesis · Live .md Runbook Index
+                  <p className="mt-0.5 text-xs text-muted">
+                    Select one .md runbook to ingest that file alone into Adaptive Data
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                aria-label="Close modal"
-                onClick={onClose}
-                className="rounded-lg p-1.5 text-muted transition-colors hover:bg-paper-2 hover:text-ink"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Reload runbook files"
+                  onClick={reloadRunbooks}
+                  className="rounded-lg p-1.5 text-muted transition-colors hover:bg-paper-2 hover:text-ink"
+                >
+                  <RefreshCw className={`h-4 w-4 ${loadingList ? "animate-spin" : ""}`} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close modal"
+                  onClick={onClose}
+                  className="rounded-lg p-1.5 text-muted transition-colors hover:bg-paper-2 hover:text-ink"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
-            <div className="max-h-[80dvh] space-y-4 overflow-y-auto p-6 text-xs">
+            <div className="space-y-4 p-6 text-[13px]">
               {error && (
                 <div className="rounded-lg border border-status-crit/40 bg-paper-2 px-3.5 py-2.5 text-status-crit">
                   {error}
@@ -165,105 +160,120 @@ export default function AdaptionModal({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] uppercase tracking-[0.04em] text-ink-2">
-                  Runbook Synthesis & Adaptive Corpus Sync
-                </span>
-                {onDraftAdaption && incId && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    loading={busy === "draft"}
-                    onClick={handleSynthesize}
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                    <span>Synthesize SOP</span>
-                  </Button>
-                )}
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="adaption-inc" className="mb-1 block text-[11px] text-muted">
-                    Incident trajectory
-                  </label>
-                  <SelectField
-                    id="adaption-inc"
-                    className="w-full"
-                    value={incId}
-                    onChange={(e) => selectIncident(e.target.value)}
-                  >
-                    <option value="">Custom runbook</option>
-                    {incidents.map((it) => (
-                      <option key={it.incident_id} value={it.incident_id}>
-                        {it.incident_id} · {it.deployment || it.pod || "service"} ({it.outcome})
-                      </option>
-                    ))}
-                  </SelectField>
-                </div>
-                <div>
-                  <label htmlFor="adaption-title" className="mb-1 block text-[11px] text-muted">
-                    Runbook title
-                  </label>
+              <div className="grid gap-4 md:grid-cols-[310px_minmax(0,1fr)]">
+                {/* Left column: clickable .md selector */}
+                <div className="flex flex-col gap-2.5">
                   <Field
-                    id="adaption-title"
+                    aria-label="Filter .md runbooks"
+                    placeholder="Filter RB-XXX or filename…"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
                     className="w-full"
-                    placeholder="e.g. API Service OOM Recovery"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
                   />
-                </div>
-                <div>
-                  <label htmlFor="adaption-kw" className="mb-1 block text-[11px] text-muted">
-                    Trigger keywords
-                  </label>
-                  <Field
-                    id="adaption-kw"
-                    className="w-full"
-                    placeholder="api-service, oom, fault"
-                    value={keywords}
-                    onChange={(e) => setKeywords(e.target.value)}
-                  />
-                </div>
-              </div>
 
-              <div>
-                <label htmlFor="adaption-body" className="mb-1 block text-[11px] text-muted">
-                  Remediation specification (.md)
-                </label>
-                <textarea
-                  id="adaption-body"
-                  rows={8}
-                  value={content}
-                  onChange={(e) => setContent(e.target.value)}
-                  className="w-full rounded-[var(--radius-field)] border border-rule-2 bg-paper-3 p-3 font-body text-xs leading-relaxed text-ink placeholder:text-muted focus:border-accent"
-                />
+                  <div className="seam-well max-h-[360px] space-y-1.5 overflow-y-auto rounded-lg p-2">
+                    {loadingList ? (
+                      <div className="px-3 py-8 text-center text-xs text-muted">
+                        Loading data/runbooks/*.md…
+                      </div>
+                    ) : filtered.length === 0 ? (
+                      <div className="px-3 py-8 text-center text-xs text-muted">
+                        No matching .md runbooks found
+                      </div>
+                    ) : (
+                      filtered.map((rb) => {
+                        const isSelected = selected?.filename === rb.filename;
+                        return (
+                          <button
+                            key={rb.filename}
+                            type="button"
+                            onClick={() => {
+                              setSelectedFile(rb.filename);
+                              setStatusMsg("");
+                              setError("");
+                            }}
+                            className={`flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                              isSelected
+                                ? "border-accent/60 bg-paper-2 text-ink"
+                                : "border-transparent bg-transparent text-ink-2 hover:border-rule-2 hover:bg-paper-2/60 hover:text-ink"
+                            }`}
+                          >
+                            <FileText
+                              className={`mt-0.5 h-4 w-4 shrink-0 ${isSelected ? "text-accent" : "text-muted"}`}
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="measured truncate text-xs font-medium text-ink">
+                                {rb.filename}
+                              </div>
+                              <div className="mt-0.5 truncate text-xs text-muted">{rb.title}</div>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                {/* Right column: single selected .md preview */}
+                <div className="seam-well flex min-w-0 flex-col rounded-lg p-4">
+                  {selected ? (
+                    <>
+                      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-rule pb-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Tag t="info">{selected.id}</Tag>
+                            <span className="measured truncate text-xs text-muted">
+                              {selected.filename}
+                            </span>
+                          </div>
+                          <h3 className="mt-1.5 text-[14px] font-semibold text-ink">
+                            {selected.title}
+                          </h3>
+                        </div>
+                        <span className="measured text-xs text-muted">{selected.bytes} B</span>
+                      </div>
+
+                      {(selected.triggers?.length > 0 || selected.keywords?.length > 0) && (
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {(selected.triggers || []).slice(0, 4).map((tr) => (
+                            <Tag key={`tr-${tr}`} t="warn">
+                              {tr}
+                            </Tag>
+                          ))}
+                          {(selected.keywords || []).slice(0, 6).map((kw) => (
+                            <Tag key={`kw-${kw}`}>{kw}</Tag>
+                          ))}
+                        </div>
+                      )}
+
+                      <pre className="measured mt-3 max-h-[260px] flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-rule bg-paper-3 p-3.5 text-xs leading-relaxed text-ink-2">
+                        {selected.raw_markdown || selected.content}
+                      </pre>
+                    </>
+                  ) : (
+                    <div className="flex h-full min-h-[260px] items-center justify-center text-xs text-muted">
+                      Select an .md runbook on the left to inspect and ingest it.
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
-                {incId ? (
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-ink-2">
-                    <input
-                      type="checkbox"
-                      checked={markResolved}
-                      onChange={(e) => setMarkResolved(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-[var(--color-accent)]"
-                    />
-                    <span>Resolve {incId} & commit trajectory</span>
-                  </label>
-                ) : (
-                  <span className="measured text-[11px] text-muted">
-                    Writes data/runbooks/RB-XXX.md + pushes Adaptive Data batch
-                  </span>
-                )}
+                <span className="measured truncate text-xs text-muted">
+                  {selected
+                    ? `Selected: ${selected.filename} (1 record only)`
+                    : "No .md file selected"}
+                </span>
                 <Button
                   variant="primary"
                   size="sm"
-                  loading={busy === "sync"}
-                  onClick={handleSaveAndSync}
+                  disabled={!selected}
+                  loading={busy}
+                  onClick={() => handleIngest(selected?.filename)}
                 >
                   <AdaptionLogo className="h-3.5 w-3.5 text-accent-ink" />
-                  <span>Commit & Sync Adaption</span>
+                  <span>Ingest Selected .md</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </div>
