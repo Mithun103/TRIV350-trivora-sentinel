@@ -22,10 +22,10 @@ export const barColor = (p, base = "bg-status-ok") =>
   p >= 85 ? "bg-status-crit" : p >= 65 ? "bg-status-warn" : base;
 
 export const tone = {
-  ok: "text-status-ok bg-status-ok-soft border-status-ok/40",
-  warn: "text-status-warn bg-status-warn-soft border-status-warn/40",
-  crit: "text-status-crit bg-status-crit-soft border-status-crit/40",
-  active: "text-accent bg-accent-soft border-accent/50",
+  ok: "text-ink-2 bg-paper-2 border-rule-2",
+  warn: "text-ink-2 bg-paper-2 border-rule-2",
+  crit: "text-ink bg-paper-2 border-status-crit/35",
+  active: "text-ink bg-paper-2 border-accent/40",
   info: "text-ink-2 bg-paper-2 border-rule-2",
   muted: "text-muted bg-paper-3 border-rule",
 };

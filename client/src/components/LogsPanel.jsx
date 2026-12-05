@@ -32,9 +32,9 @@ export default function LogsPanel({ tel, podFilter, setPodFilter }) {
           ts: p.ts,
           text: p.body,
           cls: err
-            ? "border-status-crit bg-status-crit-soft/60 text-status-crit"
+            ? "border-status-crit/60 bg-paper-2/80 text-status-crit"
             : warn
-              ? "border-status-warn bg-status-warn-soft/60 text-status-warn"
+              ? "border-status-warn/60 bg-paper-2/60 text-status-warn"
               : "border-transparent text-ink-2",
         });
       }
@@ -135,7 +135,7 @@ export default function LogsPanel({ tel, podFilter, setPodFilter }) {
           events.map((e, i) => (
             <div
               key={i}
-              className="flex gap-2 border-l-2 border-status-warn bg-status-warn-soft/50 px-2 py-0.5 text-status-warn"
+              className="flex gap-2 border-l-2 border-status-warn/60 bg-paper-2/60 px-2 py-0.5 text-status-warn"
             >
               <span className="shrink-0 font-medium text-accent">[{e.pod || "cluster"}]</span>
               <span>

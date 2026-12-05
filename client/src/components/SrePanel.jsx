@@ -6,6 +6,23 @@ import { tagTone } from "../lib/utils";
 
 const EASE = [0.16, 1, 0.3, 1];
 
+const PHASES = [
+  ["observe", "Observe"],
+  ["think", "Think"],
+  ["act", "Act"],
+  ["verify", "Verify"],
+  ["done", "Close"],
+];
+
+const hypColor = {
+  ok: "bg-status-ok",
+  crit: "bg-status-crit",
+  warn: "bg-status-warn",
+  active: "bg-accent",
+  info: "bg-ink-2",
+  muted: "bg-muted",
+};
+
 function TypedStream({ text, active }) {
   const target = String(text || "");
   const [state, setState] = useState({ target: "", shown: 0 });
@@ -25,32 +42,16 @@ function TypedStream({ text, active }) {
   const shown = target.startsWith(state.target) ? state.shown : 0;
   const typing = shown < target.length;
   return (
-    <span>
+    <span className="break-words">
       {target.slice(0, shown)}
       {(typing || active) && <span className="term-cursor ml-1" aria-hidden="true" />}
     </span>
   );
 }
 
-const PHASES = [
-  ["observe", "Observe"],
-  ["think", "Think"],
-  ["act", "Act"],
-  ["verify", "Verify"],
-  ["done", "Close"],
-];
-
-const hypColor = {
-  ok: "bg-status-ok",
-  crit: "bg-status-crit",
-  warn: "bg-status-warn",
-  active: "bg-accent",
-  info: "bg-ink-2",
-  muted: "bg-muted",
-};
-
 export default function SrePanel({ ai, aiResponse: r }) {
   const [sel, setSel] = useState(-1);
+  const [tab, setTab] = useState("summary"); // summary | inspections | actions
   const [stepsPref, setStepsPref] = useState(null);
   const [copiedCmd, setCopiedCmd] = useState("");
   const showSteps = stepsPref !== null ? stepsPref : Boolean(ai.busy);
@@ -120,15 +121,11 @@ export default function SrePanel({ ai, aiResponse: r }) {
           <Tag t={badge.t} live={badge.live}>
             {badge.txt}
           </Tag>
-          {r && (
-            <Tag t={closeTone}>
-              {r.decision || r.status || "analyzed"}
-            </Tag>
-          )}
+          {r && <Tag t={closeTone}>{r.close_status || r.decision || "analyzed"}</Tag>}
         </div>
       }
     >
-      {/* Top phase progress hairline matching hero terminal */}
+      {/* Top phase progress hairline */}
       <div className="relative -mx-5 -mt-5 mb-4 border-b border-rule bg-paper-3 px-5 py-2.5">
         {phasePct > 0 && (
           <div
@@ -165,30 +162,26 @@ export default function SrePanel({ ai, aiResponse: r }) {
             <TypedStream text="watching cloud telemetry every 5s" active />
           </div>
           <p className="mt-2.5 text-xs leading-relaxed text-muted">
-            Live reasoning, read-only diagnostics, and policy-gated actions type out here when an anomaly triggers.
+            Live reasoning, read-only diagnostics, and policy-gated actions stream here when an anomaly triggers.
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-rule">
+        <div className="space-y-4 overflow-hidden">
           {(ai.activeScope || (ai.queue || []).length > 0) && (
-            <div className="py-3 text-xs">
-              <div className="mb-1.5 flex items-center justify-between text-[11px] uppercase tracking-[0.03em] text-muted">
+            <div className="border-b border-rule pb-3 text-xs">
+              <div className="mb-1 flex items-center justify-between text-[11px] uppercase tracking-[0.03em] text-muted">
                 <span>Active scope</span>
                 <span className="measured">{ai.queue?.length || 0} queued</span>
               </div>
               {ai.activeScope && (
-                <div className="flex items-center justify-between py-1">
-                  <span className="measured text-ink">{ai.activeScope}</span>
-                  <Tag t="active" live>
-                    Analyzing
-                  </Tag>
+                <div className="flex items-center justify-between gap-2 py-0.5">
+                  <span className="measured min-w-0 truncate text-ink">{ai.activeScope}</span>
+                  <Tag t="active" live>Analyzing</Tag>
                 </div>
               )}
               {(ai.queue || []).map((q, i) => (
-                <div key={i} className="flex items-center justify-between py-1 text-ink-2">
-                  <span className="measured">
-                    {q.scope} {q.branch ? `(${q.branch})` : ""}
-                  </span>
+                <div key={i} className="flex items-center justify-between gap-2 py-0.5 text-ink-2">
+                  <span className="measured min-w-0 truncate">{q.scope}</span>
                   <Tag t={tagTone(q.severity)}>{q.severity}</Tag>
                 </div>
               ))}
@@ -196,12 +189,12 @@ export default function SrePanel({ ai, aiResponse: r }) {
           )}
 
           {(thinking || steps.length > 0) && (
-            <div className="py-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.03em] text-muted">
-                <span>Reasoning stream</span>
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-[0.03em] text-muted">
+                <span>Live terminal</span>
                 {ls && (
                   <span className="measured normal-case tracking-normal">
-                    turn {ls.turn}, facts {ls.facts_count}, fails {ls.failed_actions}
+                    turn {ls.turn} · facts {ls.facts_count} · fails {ls.failed_actions}
                   </span>
                 )}
               </div>
@@ -209,36 +202,31 @@ export default function SrePanel({ ai, aiResponse: r }) {
               {((delta.cleared || []).length > 0 ||
                 (delta.persisting || []).length > 0 ||
                 (delta.newly_emerged || []).length > 0) && (
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {(delta.cleared || []).map((x, i) => (
-                    <Tag key={`c${i}`} t="ok">
-                      Cleared: {x.slice(0, 34)}
-                    </Tag>
+                <div className="flex flex-wrap gap-1.5">
+                  {(delta.cleared || []).slice(0, 2).map((x, i) => (
+                    <Tag key={`c${i}`} t="ok">Cleared</Tag>
                   ))}
-                  {(delta.persisting || []).map((x, i) => (
-                    <Tag key={`p${i}`} t="warn">
-                      Active: {x.slice(0, 34)}
-                    </Tag>
+                  {(delta.persisting || []).slice(0, 2).map((x, i) => (
+                    <Tag key={`p${i}`} t="warn">Persisting</Tag>
                   ))}
-                  {(delta.newly_emerged || []).map((x, i) => (
-                    <Tag key={`n${i}`} t="crit">
-                      New: {x.slice(0, 34)}
-                    </Tag>
+                  {(delta.newly_emerged || []).slice(0, 2).map((x, i) => (
+                    <Tag key={`n${i}`} t="crit">New error</Tag>
                   ))}
                 </div>
               )}
 
               {thinking && (
-                <div className="seam-well measured max-h-44 overflow-y-auto whitespace-pre-wrap border-t border-b border-rule p-3.5 text-xs leading-relaxed text-ink-2">
+                <div className="seam-well measured max-h-32 overflow-y-auto whitespace-pre-wrap break-words border-t border-b border-rule p-3 text-xs leading-relaxed text-ink-2">
                   <span className="text-accent">sentinel$ </span>
                   <TypedStream text={thinking} active={Boolean(ai.busy)} />
                 </div>
               )}
 
               {steps.length > 0 && (
-                <div className="mt-2.5">
+                <div>
                   <Button
                     variant="ghost"
+                    size="sm"
                     aria-expanded={showSteps}
                     onClick={() => setStepsPref(!showSteps)}
                   >
@@ -256,31 +244,30 @@ export default function SrePanel({ ai, aiResponse: r }) {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -4 }}
                         transition={{ duration: 0.16, ease: EASE }}
-                        className="mt-2 max-h-56 divide-y divide-rule overflow-y-auto border-t border-rule bg-paper-3 px-3"
+                        className="mt-2 max-h-44 divide-y divide-rule overflow-y-auto border-t border-rule bg-paper-3 px-3"
                       >
                         {steps.map((ev, i) => (
-                          <motion.div
+                          <div
                             key={`${ev.iter || 1}-${ev.phase || "step"}-${i}`}
-                            initial={{ opacity: 0, y: 3 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.14, ease: EASE }}
-                            className="flex items-start justify-between gap-2 py-2.5 text-[11px]"
+                            className="flex items-start justify-between gap-2 py-2 text-[11px]"
                           >
-                            <div className="min-w-0">
-                              <span className="measured text-accent">
-                                [{ev.phase || "step"} #{ev.iter || 1}]
-                              </span>{" "}
-                              <span className="text-ink">{ev.title}</span>
+                            <div className="min-w-0 flex-1">
+                              <div className="break-words">
+                                <span className="measured text-accent">
+                                  [{ev.phase || "step"} #{ev.iter || 1}]
+                                </span>{" "}
+                                <span className="text-ink">{ev.title}</span>
+                              </div>
                               {ev.detail && (
-                                <div className="measured mt-0.5 break-words text-cool">
-                                  {String(ev.detail)}
+                                <div className="measured mt-0.5 break-words text-cool/90">
+                                  {String(ev.detail).slice(0, 220)}
                                 </div>
                               )}
                             </div>
-                            <span className="measured shrink-0 text-muted">
+                            <span className="measured shrink-0 text-[10px] text-muted">
                               {ev.ts ? new Date(ev.ts).toLocaleTimeString() : ""}
                             </span>
-                          </motion.div>
+                          </div>
                         ))}
                       </motion.div>
                     )}
@@ -291,154 +278,188 @@ export default function SrePanel({ ai, aiResponse: r }) {
           )}
 
           {r && (
-            <>
-              <div
-                className={`border-l-2 py-3 pl-3 ${
-                  closeTone === "ok"
-                    ? "border-l-status-ok"
-                    : closeTone === "crit"
-                      ? "border-l-status-crit"
-                      : "border-l-accent"
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-                  <span className="measured text-ink">Incident {r.incident_id || "—"}</span>
-                  <span className="measured">
-                    {Math.round(Number(r.confidence || 0) * 100)}% conf,{" "}
-                    {Number(r.ai_latency_ms || 0).toFixed(0)} ms
-                  </span>
-                </div>
-                <div className="mt-1.5 text-xs font-medium leading-snug text-ink">{r.root_cause || "—"}</div>
-                {r.diagnosis && (
-                  <div className="mt-1.5 text-xs leading-relaxed text-ink-2">{r.diagnosis}</div>
-                )}
-                {(r.runbooks_consulted || []).length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {r.runbooks_consulted.map((rb) => (
-                      <Tag key={rb.id} t="info" title={(rb.matched_on || []).join(", ")}>
-                        {rb.id}: {String(rb.title || "").slice(0, 26)}
-                      </Tag>
-                    ))}
-                  </div>
-                )}
+            <div className="border-t border-rule pt-4">
+              {/* Sub-navigation inside SRE result to prevent vertical bloat */}
+              <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-rule pb-2.5">
+                <Button
+                  variant={tab === "summary" ? "primary" : "secondary"}
+                  size="sm"
+                  onClick={() => setTab("summary")}
+                >
+                  Summary
+                </Button>
+                <Button
+                  variant={tab === "inspections" ? "primary" : "secondary"}
+                  size="sm"
+                  onClick={() => setTab("inspections")}
+                >
+                  Inspections ({inspects.length})
+                </Button>
+                <Button
+                  variant={tab === "actions" ? "primary" : "secondary"}
+                  size="sm"
+                  onClick={() => setTab("actions")}
+                >
+                  Actions ({actions.length})
+                </Button>
               </div>
 
-              {(ledger.hypotheses || []).length > 0 && (
-                <div className="py-3">
-                  <div className="mb-2 text-[11px] uppercase tracking-[0.03em] text-muted">
-                    Hypotheses
+              {tab === "summary" && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                    <span className="measured text-ink">{r.incident_id || "—"}</span>
+                    <span className="measured">
+                      {Math.round(Number(r.confidence || 0) * 100)}% conf ·{" "}
+                      {Number(r.ai_latency_ms || 0).toFixed(0)} ms
+                    </span>
                   </div>
-                  <div className="divide-y divide-rule">
-                    {ledger.hypotheses.map((h) => {
-                      const pct = Math.max(0, Math.min(100, Math.round((h.confidence || 0) * 100)));
-                      return (
-                        <div key={h.id} className="flex items-center gap-2.5 py-2 text-[11px]">
-                          <span className="measured w-8 shrink-0 text-muted">{pct}%</span>
-                          <div className="w-12 shrink-0">
-                            <Bar pct={pct} color={hypColor[tagTone(h.status)]} />
-                          </div>
-                          <span className="min-w-0 flex-1 text-ink-2">{h.claim}</span>
-                          <Tag t={tagTone(h.status)}>{h.status}</Tag>
-                        </div>
-                      );
-                    })}
+                  <div className="break-words text-xs font-medium leading-snug text-ink">
+                    {r.root_cause || "—"}
                   </div>
-                </div>
-              )}
+                  {r.diagnosis && r.diagnosis !== r.root_cause && (
+                    <div className="break-words text-xs leading-relaxed text-ink-2">
+                      {r.diagnosis}
+                    </div>
+                  )}
 
-              {inspects.length > 0 && (
-                <div className="py-3">
-                  <div className="mb-2 flex items-center justify-between text-[11px] uppercase tracking-[0.03em] text-muted">
-                    <span>Read-only inspections ({inspects.length})</span>
-                    <span>Select command</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {inspects.map((c, i) => (
-                      <Button
-                        key={i}
-                        variant={sel === i ? "primary" : "secondary"}
-                        size="sm"
-                        title={c.reason}
-                        onClick={() => setSel(sel === i ? -1 : i)}
-                      >
-                        <span className="measured">{c.command || c.tool_name}</span>
-                      </Button>
-                    ))}
-                  </div>
-                  {sel >= 0 && inspects[sel] && (
-                    <div className="seam-well measured mt-2.5 max-h-40 overflow-y-auto whitespace-pre-wrap border border-rule p-3 text-[11px] text-ink-2">
-                      <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <span className="font-medium text-accent">
-                          {inspects[sel].reason || "Output"}
-                        </span>
-                        <button
-                          type="button"
-                          className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.04em] text-muted hover:text-ink"
-                          onClick={() => copyText(inspects[sel].command || inspects[sel].tool_name)}
-                        >
-                          {copiedCmd === (inspects[sel].command || inspects[sel].tool_name) ? (
-                            <><Check className="h-3 w-3 text-status-ok" aria-hidden="true" /> Copied</>
-                          ) : (
-                            <><Copy className="h-3 w-3" aria-hidden="true" /> Copy</>
-                          )}
-                        </button>
+                  {(r.runbooks_consulted || []).length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {r.runbooks_consulted.map((rb) => (
+                        <Tag key={rb.id} t="info" title={rb.title}>
+                          {rb.id}: {String(rb.title || "").slice(0, 24)}
+                        </Tag>
+                      ))}
+                    </div>
+                  )}
+
+                  {(ledger.hypotheses || []).length > 0 && (
+                    <div className="border-t border-rule pt-3">
+                      <div className="mb-2 text-[10px] uppercase tracking-[0.04em] text-muted">
+                        Hypotheses
                       </div>
-                      {inspects[sel].output_preview}
+                      <div className="divide-y divide-rule">
+                        {ledger.hypotheses.map((h) => {
+                          const pct = Math.max(0, Math.min(100, Math.round((h.confidence || 0) * 100)));
+                          return (
+                            <div key={h.id} className="flex items-center gap-2.5 py-2 text-[11px]">
+                              <span className="measured w-8 shrink-0 text-muted">{pct}%</span>
+                              <div className="w-10 shrink-0">
+                                <Bar pct={pct} color={hypColor[tagTone(h.status)]} />
+                              </div>
+                              <span className="min-w-0 flex-1 break-words text-ink-2">{h.claim}</span>
+                              <Tag t={tagTone(h.status)}>{h.status}</Tag>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {esc.needed && (
+                    <div className="border-l-2 border-l-status-warn bg-paper-3 px-3 py-2 text-xs">
+                      <div className="text-[10px] uppercase tracking-[0.04em] text-status-warn">
+                        Follow-up ({esc.priority || "P2"})
+                      </div>
+                      <div className="mt-1 break-words text-ink-2">{esc.summary || esc.reason}</div>
                     </div>
                   )}
                 </div>
               )}
 
-              {actions.length > 0 && (
-                <div className="py-3">
-                  <div className="mb-2 text-[11px] uppercase tracking-[0.03em] text-muted">
-                    Policy-gated actions
-                  </div>
-                  <div className="divide-y divide-rule">
-                    {actions.map((a, i) => {
+              {tab === "inspections" && (
+                <div className="space-y-2.5">
+                  {!inspects.length ? (
+                    <div className="py-4 text-center text-xs text-muted">No inspections recorded.</div>
+                  ) : (
+                    <>
+                      <div className="flex flex-col gap-1.5">
+                        {inspects.map((c, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => setSel(sel === i ? -1 : i)}
+                            className={`flex w-full items-center justify-between gap-2 border px-3 py-2 text-left text-[11px] transition-colors ${
+                              sel === i
+                                ? "border-accent bg-paper-3 text-ink"
+                                : "border-rule bg-paper-3/60 text-ink-2 hover:border-rule-2"
+                            }`}
+                          >
+                            <span className="measured min-w-0 flex-1 truncate">
+                              {c.command || c.tool_name}
+                            </span>
+                            <span className="shrink-0 text-[10px] text-muted">
+                              {sel === i ? "Hide" : "Output"}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                      {sel >= 0 && inspects[sel] && (
+                        <div className="seam-well measured max-h-48 overflow-y-auto whitespace-pre-wrap break-words border border-rule p-3 text-[11px] text-ink-2">
+                          <div className="mb-1.5 flex items-center justify-between gap-2">
+                            <span className="font-medium text-accent">
+                              {inspects[sel].reason || "Output"}
+                            </span>
+                            <button
+                              type="button"
+                              className="inline-flex shrink-0 items-center gap-1 text-[10px] uppercase tracking-[0.04em] text-muted hover:text-ink"
+                              onClick={() => copyText(inspects[sel].command || inspects[sel].tool_name)}
+                            >
+                              {copiedCmd === (inspects[sel].command || inspects[sel].tool_name) ? (
+                                <><Check className="h-3 w-3 text-status-ok" aria-hidden="true" /> Copied</>
+                              ) : (
+                                <><Copy className="h-3 w-3" aria-hidden="true" /> Copy</>
+                              )}
+                            </button>
+                          </div>
+                          {inspects[sel].output_preview}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+
+              {tab === "actions" && (
+                <div className="divide-y divide-rule">
+                  {!actions.length ? (
+                    <div className="py-4 text-center text-xs text-muted">No remediation actions proposed.</div>
+                  ) : (
+                    actions.map((a, i) => {
                       const t = a.executed
                         ? "ok"
-                        : a.execution_status === "failed" ||
-                            a.execution_status === "blocked_by_policy"
+                        : a.execution_status === "failed" || a.execution_status === "blocked_by_policy"
                           ? "crit"
                           : "warn";
                       return (
-                        <div key={i} className="py-2 first:pt-0 last:pb-0">
+                        <div key={i} className="py-2.5 first:pt-0 last:pb-0">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="measured text-[11px] text-ink">
-                              {a.action || a.kubectl_command}
+                            <span className="measured min-w-0 break-all text-[11px] text-ink">
+                              {a.kubectl_command || a.action}
                             </span>
-                            <div className="flex items-center gap-1.5">
-                              {a.action_class && (
-                                <Tag t={tagTone(a.action_class)}>{a.action_class}</Tag>
-                              )}
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {a.action_class && <Tag t={tagTone(a.action_class)}>{a.action_class}</Tag>}
                               <Tag t={t}>
                                 {a.executed ? "Executed" : String(a.execution_status || "Pending")}
                               </Tag>
                             </div>
                           </div>
-                          <div className="mt-1 text-[11px] text-ink-2">
-                            {a.execution_message || a.reason}
-                          </div>
+                          {(a.execution_message || a.reason) && (
+                            <div className="mt-1 break-words text-[11px] text-ink-2">
+                              {a.execution_message || a.reason}
+                            </div>
+                          )}
                           {a.undo && (
-                            <div className="measured mt-1 text-[11px] text-muted">undo: {a.undo}</div>
+                            <div className="measured mt-1 break-all text-[11px] text-muted">
+                              undo: {a.undo}
+                            </div>
                           )}
                         </div>
                       );
-                    })}
-                  </div>
+                    })
+                  )}
                 </div>
               )}
-
-              {esc.needed && (
-                <div className="border-l-2 border-l-status-warn bg-status-warn-soft/50 py-3 pl-3 pr-2">
-                  <div className="text-[11px] font-medium uppercase tracking-[0.03em] text-status-warn">
-                    Human follow-up ({esc.priority || "P2"})
-                  </div>
-                  <div className="mt-1 text-xs text-ink">{esc.summary || esc.reason}</div>
-                </div>
-              )}
-            </>
+            </div>
           )}
         </div>
       )}

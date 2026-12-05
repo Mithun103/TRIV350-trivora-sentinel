@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { useTelemetry } from "../hooks/useTelemetry";
@@ -8,6 +9,7 @@ import PodsPanel from "../components/PodsPanel";
 import LogsPanel from "../components/LogsPanel";
 import SrePanel from "../components/SrePanel";
 import Incidents from "../components/Incidents";
+import AdaptionModal from "../components/AdaptionModal";
 import { Tab } from "../components/ui";
 
 const EASE = [0.16, 1, 0.3, 1];
@@ -22,6 +24,8 @@ const VIEWS = [
 export default function Dashboard() {
   const t = useTelemetry();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [adaptionOpen, setAdaptionOpen] = useState(false);
+  const [adaptionIncId, setAdaptionIncId] = useState("");
   const podFilter = searchParams.get("pod") || "";
   const rawView = searchParams.get("view") || "workloads";
   const view = VIEWS.some((v) => v.id === rawView) ? rawView : "workloads";
@@ -38,9 +42,14 @@ export default function Dashboard() {
   const setPodFilter = (next) => updateParams({ pod: next });
   const setView = (next) => updateParams({ view: next === "workloads" ? "" : next });
 
+  const openAdaption = (incId = "") => {
+    setAdaptionIncId(incId);
+    setAdaptionOpen(true);
+  };
+
   const podsCount = (t.tel.pods || []).length;
   const openIncidentsCount = (t.incidents.items || []).filter((it) =>
-    ["pending", "assigned", "mitigated"].includes(String(it.outcome || "pending").toLowerCase())
+    ["pending", "assigned", "mitigated", "escalated"].includes(String(it.outcome || "pending").toLowerCase())
   ).length;
   const incidentsCount = t.incidents.items.length;
   const eventsCount = (t.tel.events || []).length;
@@ -53,11 +62,11 @@ export default function Dashboard() {
         </a>
 
         <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-10">
-          <Topbar t={t} />
+          <Topbar t={t} onOpenAdaption={openAdaption} />
 
           <main
             id="dashboard-main"
-            className="grid items-start gap-7 xl:grid-cols-[minmax(0,1.42fr)_minmax(380px,1fr)]"
+            className="grid items-start gap-8 xl:grid-cols-[minmax(0,1.4fr)_minmax(380px,1fr)]"
           >
             <div className="min-w-0">
               <div
@@ -109,7 +118,7 @@ export default function Dashboard() {
                   )}
 
                   {view === "metrics" && (
-                    <div className="space-y-6">
+                    <div className="space-y-8">
                       <InfraPanel tel={t.tel} history={t.history} />
                       <AppPanel tel={t.tel} history={t.history} />
                     </div>
@@ -123,9 +132,7 @@ export default function Dashboard() {
                     <Incidents
                       data={t.incidents}
                       onEscalate={t.escalateIncident}
-                      onSaveRunbook={t.saveRunbook}
-                      onDraftAdaption={t.draftRunbookWithAdaption}
-                      onSyncAdaption={t.syncDatasetToAdaption}
+                      onOpenAdaption={openAdaption}
                       onUpdateOutcome={t.updateIncidentOutcome}
                     />
                   )}
@@ -138,6 +145,17 @@ export default function Dashboard() {
             </div>
           </main>
         </div>
+
+        <AdaptionModal
+          key={`${adaptionOpen}-${adaptionIncId}`}
+          open={adaptionOpen}
+          onClose={() => setAdaptionOpen(false)}
+          incidents={t.incidents.items}
+          initialIncidentId={adaptionIncId}
+          onDraftAdaption={t.draftRunbookWithAdaption}
+          onSaveRunbook={t.saveRunbook}
+          onSyncAdaption={t.syncDatasetToAdaption}
+        />
       </div>
     </MotionConfig>
   );

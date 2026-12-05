@@ -16,10 +16,10 @@ export function Button({
 
   const base =
     variant === "primary"
-      ? `inline-flex items-center justify-center gap-2 border border-accent bg-accent font-medium text-accent-ink transition-colors duration-[var(--dur-micro)] hover:bg-accent-hi active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`
+      ? `inline-flex items-center justify-center gap-2 border border-accent/80 bg-gradient-to-b from-accent to-[#c86220] font-medium text-accent-ink transition-all duration-[var(--dur-micro)] hover:from-accent-hi hover:to-accent active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`
       : variant === "ghost"
         ? `inline-flex items-center justify-center gap-1.5 border border-transparent bg-transparent font-medium text-ink-2 transition-colors duration-[var(--dur-micro)] hover:text-ink hover:bg-paper-2 active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`
-        : `inline-flex items-center justify-center gap-2 border border-rule-2 bg-paper-2 font-medium text-ink transition-colors duration-[var(--dur-micro)] hover:border-accent hover:bg-paper-3 active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`;
+        : `inline-flex items-center justify-center gap-2 border border-rule-2 bg-gradient-to-b from-[#15151a] to-paper-2 font-medium text-ink transition-colors duration-[var(--dur-micro)] hover:border-ink-2/40 hover:from-[#1b1b22] active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`;
 
   return (
     <button
@@ -94,7 +94,7 @@ export function Tab({ active = false, count = null, children, className = "", ..
         <span
           className={`measured border px-1.5 py-0.5 text-[10px] leading-none ${
             active
-              ? "border-accent/40 bg-accent-soft text-accent"
+              ? "border-accent/40 bg-paper-2 text-accent"
               : "border-rule bg-paper-3 text-muted"
           }`}
         >

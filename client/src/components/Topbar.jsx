@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { SlidersHorizontal, RefreshCw, Activity } from "lucide-react";
+import { SlidersHorizontal, RefreshCw, Activity, Sparkles } from "lucide-react";
 import { SentinelBrand } from "./Brand";
 import { Button, IconButton, Tag, StatCell, Field } from "./ui";
 
-export default function Topbar({ t }) {
+export default function Topbar({ t, onOpenAdaption }) {
   const [now, setNow] = useState(() => Date.now());
   const [showEndpoint, setShowEndpoint] = useState(false);
 
@@ -138,6 +138,16 @@ export default function Topbar({ t }) {
             <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">Refresh</span>
           </IconButton>
+          {onOpenAdaption && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => onOpenAdaption("")}
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+              <span>Sync Adaption</span>
+            </Button>
+          )}
           <Button
             variant="primary"
             size="sm"
@@ -175,7 +185,7 @@ export default function Topbar({ t }) {
       )}
 
       {ai.paused && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-accent/50 border-l-4 border-l-accent bg-accent-soft px-4 py-2.5">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-rule-2 border-l-2 border-l-accent bg-paper-2 px-4 py-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <Tag t="warn">Monitor paused</Tag>
             <span className="text-xs text-ink">
@@ -202,16 +212,14 @@ export default function Topbar({ t }) {
       {t.notice && (
         <div
           role="status"
-          className={`mt-3 flex items-center justify-between gap-3 border px-3 py-2 text-xs ${
-            t.notice.tone === "crit"
-              ? "border-status-crit/40 bg-status-crit-soft text-status-crit"
-              : "border-status-ok/40 bg-status-ok-soft text-status-ok"
+          className={`mt-3 flex items-center justify-between gap-3 border border-rule-2 bg-paper-2 px-3.5 py-2 text-xs ${
+            t.notice.tone === "crit" ? "border-l-2 border-l-status-crit text-status-crit" : "border-l-2 border-l-status-ok text-ink-2"
           }`}
         >
           <span>{t.notice.text}</span>
           <button
             type="button"
-            className="text-[11px] uppercase tracking-[0.04em] opacity-80 hover:opacity-100"
+            className="text-[11px] uppercase tracking-[0.04em] text-muted hover:text-ink"
             onClick={() => t.setNotice(null)}
           >
             Dismiss
