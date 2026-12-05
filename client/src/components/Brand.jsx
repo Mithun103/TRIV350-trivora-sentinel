@@ -1,3 +1,22 @@
+export function AdaptionLogo({ className = "h-4 w-4" }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      className={`shrink-0 ${className}`}
+      aria-hidden="true"
+    >
+      <path
+        d="M12 3L20.5 19H15.5L12 12L8.5 19H3.5L12 3Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="16.5" r="1.6" fill="var(--color-accent)" />
+    </svg>
+  );
+}
+
 export function SentinelLogo({ className = "h-8 w-8" }) {
   return (
     <svg

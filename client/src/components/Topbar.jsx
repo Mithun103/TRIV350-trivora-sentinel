@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { SlidersHorizontal, RefreshCw, Activity, Sparkles } from "lucide-react";
-import { SentinelBrand } from "./Brand";
+import { SlidersHorizontal, RefreshCw, Activity } from "lucide-react";
+import { SentinelBrand, AdaptionLogo } from "./Brand";
 import { Button, IconButton, Tag, StatCell, Field } from "./ui";
 
 export default function Topbar({ t, onOpenAdaption }) {
@@ -144,8 +144,8 @@ export default function Topbar({ t, onOpenAdaption }) {
               size="sm"
               onClick={() => onOpenAdaption("")}
             >
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
-              <span>Sync Adaption</span>
+              <AdaptionLogo className="h-3.5 w-3.5 shrink-0 text-cool" />
+              <span>Adaption Sync</span>
             </Button>
           )}
           <Button
