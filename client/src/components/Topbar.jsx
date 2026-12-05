@@ -185,7 +185,7 @@ export default function Topbar({ t, onOpenAdaption }) {
       )}
 
       {ai.paused && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rule-2 border-l-2 border-l-accent bg-gradient-to-r from-[#171311] to-paper-2 px-4 py-2.5 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.7)]">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent/40 bg-gradient-to-r from-[#171311] to-paper-2 px-4 py-2.5 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.7)]">
           <div className="flex flex-wrap items-center gap-2.5">
             <Tag t="warn">Monitor paused</Tag>
             <span className="text-xs text-ink">
@@ -212,11 +212,19 @@ export default function Topbar({ t, onOpenAdaption }) {
       {t.notice && (
         <div
           role="status"
-          className={`mt-3 flex items-center justify-between gap-3 rounded-lg border border-rule-2 bg-paper-2 px-3.5 py-2 text-xs shadow-[0_8px_20px_-10px_rgba(0,0,0,0.7)] ${
-            t.notice.tone === "crit" ? "border-l-2 border-l-status-crit text-status-crit" : "border-l-2 border-l-status-ok text-ink-2"
+          className={`mt-3 flex items-center justify-between gap-3 rounded-lg border bg-paper-2 px-3.5 py-2 text-xs shadow-[0_8px_20px_-10px_rgba(0,0,0,0.7)] ${
+            t.notice.tone === "crit" ? "border-status-crit/40 text-status-crit" : "border-status-ok/40 text-ink-2"
           }`}
         >
-          <span>{t.notice.text}</span>
+          <span className="inline-flex items-center gap-2">
+            <span
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                t.notice.tone === "crit" ? "bg-status-crit" : "bg-status-ok"
+              }`}
+              aria-hidden="true"
+            />
+            <span>{t.notice.text}</span>
+          </span>
           <button
             type="button"
             className="text-[11px] uppercase tracking-[0.04em] text-muted hover:text-ink"
