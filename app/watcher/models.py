@@ -37,7 +37,7 @@ CRITICAL_EVENT_REASONS = {
 }
 
 ERROR_LOG_RE = re.compile(
-    r"(\b(ERROR|CRITICAL|FATAL|EXCEPTION|OOMKILLED|PANIC|TRACEBACK|No space left on device|Too Many Requests)\b"
+    r"(\b(ERROR|CRITICAL|FATAL|EXCEPTION|OOMKILLED|PANIC|TRACEBACK|No space left on device)\b"
     r"|[A-Za-z]+Error:|connection refused|timed out|pool exhausted|OutOfMemoryError)",
     re.IGNORECASE,
 )
