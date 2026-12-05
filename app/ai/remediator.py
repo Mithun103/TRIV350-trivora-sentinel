@@ -118,7 +118,7 @@ def _normalize_action_kind(act: dict) -> str:
 def _extract_typed_args(act: dict, kind: str, snapshot: dict) -> dict[str, Any]:
     """Build strict validated parameter dict from `act['args']` or structured legacy fields."""
     args = dict(act.get("args") or {})
-    cmd = str(act.get("kubectl_command") or "")
+    cmd = str(args.get("command") or act.get("kubectl_command") or "")
     target = str(act.get("target") or "")
 
     default_ns = str(snapshot.get("namespace") or getattr(cfg, "K8S_NAMESPACE", None) or cfg.EKS_NAMESPACE)
@@ -141,8 +141,10 @@ def _extract_typed_args(act: dict, kind: str, snapshot: dict) -> dict[str, Any]:
                 deploy = parts[0] if len(parts) == 3 else str(pods[0]["name"])
 
     parsed: dict[str, Any] = {"namespace": ns}
-    if kind in {"rollout_restart", "rollout_undo", "scale_deployment", "patch_memory_limit"}:
+    if kind in {"rollout_restart", "rollout_undo", "scale_deployment", "patch_memory_limit", "kubectl_command"}:
         parsed["deployment"] = deploy
+    if kind == "kubectl_command":
+        parsed["command"] = cmd
     if kind == "scale_deployment":
         rep = args.get("replicas")
         if rep is None and cmd:
