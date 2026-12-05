@@ -185,7 +185,7 @@ export default function PodsPanel({
               </div>
 
               {isOpen && (
-                <div className="seam-well border-t border-rule px-4 py-4">
+                <div className="seam-well rounded-b-lg border-t border-rule px-4 py-4">
                   <div className="grid grid-cols-2 divide-y divide-rule border-b border-rule sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
                     <StatCell
                       className="px-2 py-2 first:pl-0"

@@ -216,7 +216,7 @@ export default function SrePanel({ ai, aiResponse: r }) {
               )}
 
               {thinking && (
-                <div className="seam-well measured max-h-32 overflow-y-auto whitespace-pre-wrap break-words border-t border-b border-rule p-3 text-xs leading-relaxed text-ink-2">
+                <div className="seam-well measured max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-rule/80 p-3 text-xs leading-relaxed text-ink-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
                   <span className="text-accent">sentinel$ </span>
                   <TypedStream text={thinking} active={Boolean(ai.busy)} />
                 </div>
@@ -244,7 +244,7 @@ export default function SrePanel({ ai, aiResponse: r }) {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -4 }}
                         transition={{ duration: 0.16, ease: EASE }}
-                        className="mt-2 max-h-44 divide-y divide-rule overflow-y-auto border-t border-rule bg-paper-3 px-3"
+                        className="mt-2 max-h-44 divide-y divide-rule overflow-y-auto rounded-lg border border-rule bg-paper-3 px-3"
                       >
                         {steps.map((ev, i) => (
                           <div
@@ -378,7 +378,7 @@ export default function SrePanel({ ai, aiResponse: r }) {
                             key={i}
                             type="button"
                             onClick={() => setSel(sel === i ? -1 : i)}
-                            className={`flex w-full items-center justify-between gap-2 border px-3 py-2 text-left text-[11px] transition-colors ${
+                            className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-[11px] transition-colors ${
                               sel === i
                                 ? "border-accent bg-paper-3 text-ink"
                                 : "border-rule bg-paper-3/60 text-ink-2 hover:border-rule-2"
@@ -394,7 +394,7 @@ export default function SrePanel({ ai, aiResponse: r }) {
                         ))}
                       </div>
                       {sel >= 0 && inspects[sel] && (
-                        <div className="seam-well measured max-h-48 overflow-y-auto whitespace-pre-wrap break-words border border-rule p-3 text-[11px] text-ink-2">
+                        <div className="seam-well measured max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-rule p-3 text-[11px] text-ink-2">
                           <div className="mb-1.5 flex items-center justify-between gap-2">
                             <span className="font-medium text-accent">
                               {inspects[sel].reason || "Output"}

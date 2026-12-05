@@ -185,7 +185,7 @@ export default function Topbar({ t, onOpenAdaption }) {
       )}
 
       {ai.paused && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-rule-2 border-l-2 border-l-accent bg-paper-2 px-4 py-2.5">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rule-2 border-l-2 border-l-accent bg-gradient-to-r from-[#171311] to-paper-2 px-4 py-2.5 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.7)]">
           <div className="flex flex-wrap items-center gap-2.5">
             <Tag t="warn">Monitor paused</Tag>
             <span className="text-xs text-ink">
@@ -212,7 +212,7 @@ export default function Topbar({ t, onOpenAdaption }) {
       {t.notice && (
         <div
           role="status"
-          className={`mt-3 flex items-center justify-between gap-3 border border-rule-2 bg-paper-2 px-3.5 py-2 text-xs ${
+          className={`mt-3 flex items-center justify-between gap-3 rounded-lg border border-rule-2 bg-paper-2 px-3.5 py-2 text-xs shadow-[0_8px_20px_-10px_rgba(0,0,0,0.7)] ${
             t.notice.tone === "crit" ? "border-l-2 border-l-status-crit text-status-crit" : "border-l-2 border-l-status-ok text-ink-2"
           }`}
         >
@@ -227,10 +227,12 @@ export default function Topbar({ t, onOpenAdaption }) {
         </div>
       )}
 
-      <section aria-label="Essential cluster metrics" className="mb-7 border-b border-rule">
+      <section
+        aria-label="Essential cluster metrics"
+        className="my-5 overflow-hidden rounded-xl border border-rule-2/60 bg-gradient-to-b from-[#121217] to-[#0a0a0d] shadow-[0_16px_38px_-20px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.04)]"
+      >
         <div className="grid grid-cols-2 divide-y divide-rule md:grid-cols-4 md:divide-x md:divide-y-0">
           <StatCell
-            className="first:pl-0"
             label="Workloads ready"
             status={workloadStatus}
             value={pods.length ? `${ready}/${pods.length}` : "—"}

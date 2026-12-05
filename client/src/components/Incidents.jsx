@@ -185,7 +185,7 @@ export default function Incidents({ data, onEscalate, onOpenAdaption, onUpdateOu
                   </button>
 
                   {isOpen && (
-                    <div className="seam-well border-t border-rule px-5 py-4 text-xs">
+                    <div className="seam-well rounded-b-lg border-t border-rule px-5 py-4 text-xs">
                       <div className="grid gap-4 border-b border-rule pb-3.5 sm:grid-cols-4">
                         <div className="min-w-0">
                           <div className="text-[10px] uppercase tracking-[0.04em] text-muted">Target pod</div>

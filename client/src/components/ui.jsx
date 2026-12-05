@@ -16,10 +16,10 @@ export function Button({
 
   const base =
     variant === "primary"
-      ? `inline-flex items-center justify-center gap-2 border border-accent/80 bg-gradient-to-b from-accent to-[#c86220] font-medium text-accent-ink transition-all duration-[var(--dur-micro)] hover:from-accent-hi hover:to-accent active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`
+      ? `inline-flex items-center justify-center gap-2 rounded-lg border border-accent/80 bg-gradient-to-b from-accent to-[#c86220] font-medium text-accent-ink shadow-[0_6px_18px_-6px_rgba(229,122,53,0.45),inset_0_1px_0_rgba(255,255,255,0.22)] transition-all duration-[var(--dur-micro)] hover:from-accent-hi hover:to-accent active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`
       : variant === "ghost"
-        ? `inline-flex items-center justify-center gap-1.5 border border-transparent bg-transparent font-medium text-ink-2 transition-colors duration-[var(--dur-micro)] hover:text-ink hover:bg-paper-2 active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`
-        : `inline-flex items-center justify-center gap-2 border border-rule-2 bg-gradient-to-b from-[#15151a] to-paper-2 font-medium text-ink transition-colors duration-[var(--dur-micro)] hover:border-ink-2/40 hover:from-[#1b1b22] active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`;
+        ? `inline-flex items-center justify-center gap-1.5 rounded-lg border border-transparent bg-transparent font-medium text-ink-2 transition-colors duration-[var(--dur-micro)] hover:text-ink hover:bg-paper-2 active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`
+        : `inline-flex items-center justify-center gap-2 rounded-lg border border-rule-2 bg-gradient-to-b from-[#17171d] to-paper-2 font-medium text-ink shadow-[0_4px_12px_-4px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.06)] transition-all duration-[var(--dur-micro)] hover:border-ink-2/40 hover:from-[#1d1d25] active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`;
 
   return (
     <button
@@ -39,7 +39,7 @@ export function Button({
       <span className="inline-flex items-center gap-1.5">{children}</span>
       {hotkey && !loading && (
         <kbd
-          className={`border px-1 py-0.5 text-[10px] leading-none ${
+          className={`rounded border px-1.5 py-0.5 text-[10px] leading-none ${
             variant === "primary"
               ? "border-accent-ink/35 bg-accent-ink/15 text-accent-ink"
               : "border-rule-2 bg-paper-3 text-muted"
@@ -92,7 +92,7 @@ export function Tab({ active = false, count = null, children, className = "", ..
       <span>{children}</span>
       {count !== null && (
         <span
-          className={`measured border px-1.5 py-0.5 text-[10px] leading-none ${
+          className={`measured rounded-full border px-2 py-0.5 text-[10px] leading-none ${
             active
               ? "border-accent/40 bg-paper-2 text-accent"
               : "border-rule bg-paper-3 text-muted"
@@ -105,23 +105,13 @@ export function Tab({ active = false, count = null, children, className = "", ..
   );
 }
 
-const BRACKET_TONES = {
-  idle: "border-rule-2",
-  ok: "border-status-ok",
-  warn: "border-accent",
-  crit: "border-status-crit",
-};
-
 export function Panel({
   title,
   right,
-  status = "idle",
   framed = false,
-  accentTicks = false,
   children,
   className = "",
 }) {
-  const bColor = BRACKET_TONES[status] || BRACKET_TONES.idle;
 
   if (!framed) {
     return (
@@ -139,31 +129,10 @@ export function Panel({
 
   return (
     <section
-      className={`relative min-w-0 border border-rule bg-paper-2 ${className}`}
+      className={`relative min-w-0 overflow-hidden rounded-[var(--radius-panel)] border border-rule-2/80 bg-gradient-to-b from-[#121217] to-paper-2 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.05)] ${className}`}
     >
-      {accentTicks && (
-        <>
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute -top-px -left-px h-2.5 w-2.5 border-t border-l ${bColor}`}
-          />
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute -top-px -right-px h-2.5 w-2.5 border-t border-r ${bColor}`}
-          />
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute -bottom-px -left-px h-2.5 w-2.5 border-b border-l ${bColor}`}
-          />
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute -right-px -bottom-px h-2.5 w-2.5 border-r border-b ${bColor}`}
-          />
-        </>
-      )}
-
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper-2 px-5 py-3.5">
-        <h2 className="display-wide text-xs font-medium tracking-[0.02em] text-ink">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper-2/70 px-5 py-3.5">
+        <h2 className="display-wide text-xs font-medium tracking-[0.01em] text-ink">
           {title}
         </h2>
         <div className="flex flex-wrap items-center gap-2">{right}</div>
@@ -181,10 +150,10 @@ export function Tag({ t = "muted", live = false, title, children, className = ""
   return (
     <span
       title={title}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-chip)] border px-2 py-1 font-body text-[10px] font-medium uppercase leading-none tracking-[0.04em] ${boxTone} ${className}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 font-body text-[10px] font-medium uppercase leading-none tracking-[0.04em] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] ${boxTone} ${className}`}
     >
       <span
-        className={`h-1.5 w-1.5 shrink-0 ${live ? "bg-accent animate-pulse" : led}`}
+        className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? "bg-accent animate-pulse" : led}`}
         aria-hidden="true"
       />
       <span>{children}</span>
@@ -197,7 +166,7 @@ export function StatCell({ label, value, sub, status, valueClass = "", className
   return (
     <div className={`min-w-0 px-5 py-4 ${className}`}>
       <div className="flex items-center gap-1.5">
-        {led && <span className={`h-1.5 w-1.5 shrink-0 ${led}`} aria-hidden="true" />}
+        {led && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${led}`} aria-hidden="true" />}
         <span className="text-[11px] uppercase tracking-[0.03em] text-muted">{label}</span>
       </div>
       <div
@@ -233,9 +202,9 @@ export function SelectField({ className = "", children, ...rest }) {
 export const Bar = ({ pct = 0, color = "bg-status-ok" }) => {
   const ratio = Math.max(0, Math.min(100, pct)) / 100;
   return (
-    <div className="mt-1.5 h-[3px] overflow-hidden bg-rule">
+    <div className="mt-1.5 h-[4px] overflow-hidden rounded-full bg-rule">
       <div
-        className={`h-full w-full origin-left transition-transform duration-[var(--dur-short)] ease-[var(--ease-out)] motion-reduce:transition-none ${color}`}
+        className={`h-full w-full origin-left rounded-full transition-transform duration-[var(--dur-short)] ease-[var(--ease-out)] motion-reduce:transition-none ${color}`}
         style={{ transform: `scaleX(${ratio})` }}
       />
     </div>
@@ -280,7 +249,7 @@ export function ChartCard({ label, data, color, unit, na, foot }) {
           {na ? "N/A" : has ? `${latest.toFixed(latest >= 10 || latest === 0 ? 0 : 1)} ${unit}` : "—"}
         </span>
       </div>
-      <div className="mt-2 grid h-[72px] place-items-center bg-paper-2/60">
+      <div className="mt-2 grid h-[76px] place-items-center overflow-hidden rounded-lg border border-rule/70 bg-gradient-to-b from-[#0d0d11] to-paper-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
         {na ? (
           <span className="px-2 text-center text-[11px] text-muted">{na}</span>
         ) : (

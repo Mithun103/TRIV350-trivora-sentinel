@@ -43,16 +43,16 @@
   --color-bad-soft: #1a1112;
 
   /* Typography */
-  --font-display: "Martian Mono", ui-monospace, monospace;
-  --font-body: "Martian Mono", ui-monospace, monospace;
+  --font-display: "Inter", "Martian Mono", system-ui, sans-serif;
+  --font-body: "Inter", "Martian Mono", system-ui, sans-serif;
   --font-outlier: "Martian Mono", ui-monospace, monospace;
 
-  /* Radii (hard geometric instrument edges, 2px max on tags/fields) */
-  --radius-panel: 0px;
-  --radius-card: 0px;
-  --radius-pill: 0px;
-  --radius-chip: 2px;
-  --radius-field: 2px;
+  /* Radii (Modern rounded SaaS geometry) */
+  --radius-panel: 12px;
+  --radius-card: 10px;
+  --radius-pill: 9999px;
+  --radius-chip: 9999px;
+  --radius-field: 8px;
 
   /* 4px Spacing Grid */
   --spacing: 0.25rem;

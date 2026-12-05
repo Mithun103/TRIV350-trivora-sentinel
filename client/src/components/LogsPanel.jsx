@@ -116,7 +116,7 @@ export default function LogsPanel({ tel, podFilter, setPodFilter }) {
     >
       <div
         ref={box}
-        className="seam-well measured h-80 overflow-y-auto border border-rule p-3.5 text-xs leading-relaxed"
+        className="seam-well measured h-80 overflow-y-auto rounded-lg border border-rule p-3.5 text-xs leading-relaxed shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]"
       >
         {tab === "logs" ? (
           logs.length ? (

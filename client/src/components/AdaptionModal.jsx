@@ -127,7 +127,7 @@ export default function AdaptionModal({
             aria-modal="true"
             aria-label="Adaption Runbook and Dataset Studio"
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-3xl border border-rule-2 bg-gradient-to-b from-[#131318] to-paper-3 shadow-2xl"
+            className="relative w-full max-w-3xl overflow-hidden rounded-xl border border-rule-2 bg-gradient-to-b from-[#14141a] to-paper-3 shadow-[0_28px_70px_-15px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.06)]"
           >
             {/* Header */}
             <div className="flex items-center justify-between gap-3 border-b border-rule px-6 py-4">
