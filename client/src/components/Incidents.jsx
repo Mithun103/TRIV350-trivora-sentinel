@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Send, BookPlus, CheckCircle2, RotateCcw, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Send, BookPlus, CheckCircle2, RotateCcw, X, Sparkles, UploadCloud } from "lucide-react";
 import { Panel, Tag, Button, Field, SelectField } from "./ui";
 import { tagTone, formatTimeAgo } from "../lib/utils";
 
@@ -14,7 +14,14 @@ const FILTERS = [
 const OPEN_SET = new Set(["pending", "assigned", "mitigated", "escalated"]);
 const RESOLVED_SET = new Set(["resolved", "escalated_resolved"]);
 
-export default function Incidents({ data, onEscalate, onSaveRunbook, onUpdateOutcome }) {
+export default function Incidents({
+  data,
+  onEscalate,
+  onSaveRunbook,
+  onDraftAdaption,
+  onSyncAdaption,
+  onUpdateOutcome,
+}) {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState("");
@@ -70,6 +77,42 @@ export default function Incidents({ data, onEscalate, onSaveRunbook, onUpdateOut
       setSavedNotice(`Saved ${res.filename} (${res.runbook_id}) into data/runbooks/`);
       setShowNewRb(false);
       setNewRbIncId("");
+    } catch (e) {
+      setRowErr(e.message);
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const handleDraftAdaption = async () => {
+    if (!onDraftAdaption || !newRbIncId) return;
+    setBusyId("__adaption_draft__");
+    setRowErr("");
+    setSavedNotice("");
+    try {
+      const d = await onDraftAdaption(newRbIncId);
+      setNewRbForm((p) => ({
+        ...p,
+        title: d.title || p.title,
+        keywords: Array.isArray(d.keywords) ? d.keywords.join(", ") : p.keywords,
+        content: d.content || p.content,
+      }));
+      setSavedNotice(`Drafted runbook via Adaption (${d.model})`);
+    } catch (e) {
+      setRowErr(e.message);
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const handleSyncAdaption = async () => {
+    if (!onSyncAdaption) return;
+    setBusyId("__adaption_sync__");
+    setRowErr("");
+    setSavedNotice("");
+    try {
+      const d = await onSyncAdaption();
+      setSavedNotice(`Synced ${d.rows} incidents to Adaption Adaptive Data (dataset ${d.dataset_id})`);
     } catch (e) {
       setRowErr(e.message);
     } finally {
@@ -184,6 +227,18 @@ export default function Incidents({ data, onEscalate, onSaveRunbook, onUpdateOut
           <Tag t={data.backend === "mongodb" ? "ok" : "info"}>
             {data.backend || "memory"}
           </Tag>
+          {onSyncAdaption && items.length > 0 && (
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={busyId === "__adaption_sync__"}
+              onClick={handleSyncAdaption}
+              title="Export incident history to Adaption Adaptive Data"
+            >
+              <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sync Adaption</span>
+            </Button>
+          )}
           {onSaveRunbook && (
             <Button
               variant={showNewRb ? "primary" : "secondary"}
@@ -263,15 +318,29 @@ export default function Incidents({ data, onEscalate, onSaveRunbook, onUpdateOut
             ) : (
               <span className="text-[11px] text-muted">Saved to data/runbooks/ as RB-XXX.md</span>
             )}
-            <Button
-              variant="primary"
-              size="sm"
-              loading={busyId === "__new_rb__"}
-              onClick={handleCreateStandaloneRunbook}
-            >
-              <BookPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Save Runbook .md</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {onDraftAdaption && newRbIncId && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={busyId === "__adaption_draft__"}
+                  onClick={handleDraftAdaption}
+                  title="Generate structured Markdown steps via Adaption Responses API"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  <span>Draft with Adaption</span>
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                size="sm"
+                loading={busyId === "__new_rb__"}
+                onClick={handleCreateStandaloneRunbook}
+              >
+                <BookPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Save Runbook .md</span>
+              </Button>
+            </div>
           </div>
         </div>
       )}

@@ -199,6 +199,32 @@ export function useTelemetry() {
         return d;
     };
 
+    const draftRunbookWithAdaption = async (incidentId) => {
+        const r = await fetch(url("/api/v1/telemetry/adaption/draft-runbook"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ incident_id: incidentId }),
+        });
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        const d = await r.json();
+        pushNotice("ok", `Adaption (${d.model}) drafted runbook`);
+        return d;
+    };
+
+    const syncDatasetToAdaption = async () => {
+        const r = await fetch(url("/api/v1/telemetry/adaption/sync-dataset"), { method: "POST" });
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        const d = await r.json();
+        pushNotice("ok", `Synced ${d.rows} incident(s) to Adaption dataset ${d.dataset_id}`);
+        return d;
+    };
+
     const setMonitoredPods = async (podsOrNull) => {
         setMonitoredPodsState(podsOrNull);
         try {
@@ -238,6 +264,6 @@ export function useTelemetry() {
         base, setBase, conn, lastEventAt, payload, tel: payload?.telemetry || {}, podWatchers: payload?.pod_watchers || [],
         status, ai, aiResponse, incidents, history, scanning, notice, setNotice, monitoredPods,
         connect, refresh, fetchIncidents, resume, resolveAndResume, assignIncident, updateIncidentOutcome,
-        escalateIncident, saveRunbook, setMonitoredPods, scanNow
+        escalateIncident, saveRunbook, draftRunbookWithAdaption, syncDatasetToAdaption, setMonitoredPods, scanNow
     };
 }

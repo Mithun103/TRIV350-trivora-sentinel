@@ -80,6 +80,11 @@ SLACK_WEBHOOK_URL     = _env_opt("SLACK_WEBHOOK_URL")
 SLACK_BOT_TOKEN       = _env_opt("SLACK_BOT_TOKEN")
 SLACK_CHANNEL         = _env_opt("SLACK_CHANNEL") or "#incidents"
 
+# ── Adaption Labs (Continuous Learning & Runbook Synthesis) ──────────────────
+
+ADAPTION_API_KEY      = _env_opt("ADAPTION_API_KEY")
+ADAPTION_MODEL        = os.getenv("ADAPTION_MODEL", "qwen3.5-397b").strip()
+
 # ── Mock Mode (single-pod simulation without real AWS/K8s credentials) ───────
 
 MOCK_MODE             = _env_bool("MOCK_MODE", True)

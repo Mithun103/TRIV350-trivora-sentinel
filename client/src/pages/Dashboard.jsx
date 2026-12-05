@@ -124,6 +124,8 @@ export default function Dashboard() {
                       data={t.incidents}
                       onEscalate={t.escalateIncident}
                       onSaveRunbook={t.saveRunbook}
+                      onDraftAdaption={t.draftRunbookWithAdaption}
+                      onSyncAdaption={t.syncDatasetToAdaption}
                       onUpdateOutcome={t.updateIncidentOutcome}
                     />
                   )}
