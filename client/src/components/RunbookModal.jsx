@@ -115,7 +115,7 @@ export default function RunbookModal({
                     {incId && <Tag t="info">{incId}</Tag>}
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
-                    Save verified root-cause steps directly to data/runbooks/RB-XXX.md
+                    Convert an incident into data/runbooks/RB-XXX.md (then ingestible in Adaption Sync)
                   </p>
                 </div>
               </div>

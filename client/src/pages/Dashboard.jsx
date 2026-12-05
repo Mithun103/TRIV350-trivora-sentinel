@@ -156,6 +156,7 @@ export default function Dashboard() {
           onClose={() => setAdaptionOpen(false)}
           onFetchRunbooks={t.fetchRunbooks}
           onIngestRunbook={t.ingestRunbookToAdaption}
+          onGoToIncidents={() => setView("incidents")}
         />
 
         <RunbookModal

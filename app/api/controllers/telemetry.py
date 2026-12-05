@@ -291,15 +291,16 @@ class RunbookCreateRequest(BaseModel):
     mark_resolved: bool = True
 
 
-@router.get("/runbooks", summary="List available Markdown runbooks in data/runbooks")
-async def get_runbooks_list() -> JSONResponse:
-    items = await asyncio.to_thread(list_runbook_files)
+@router.get("/runbooks", summary="List incident-converted Markdown runbooks in data/runbooks")
+async def get_runbooks_list(incident_only: bool = Query(default=True)) -> JSONResponse:
+    items = await asyncio.to_thread(list_runbook_files, incident_only=incident_only)
     return JSONResponse({"runbooks": items})
 
 
 @router.post("/runbooks", summary="Save a new Markdown runbook from an escalated incident")
 async def create_runbook_md(body: RunbookCreateRequest) -> JSONResponse:
     import re
+    from datetime import datetime, timezone
     import yaml
 
     title = body.title.strip()
@@ -318,16 +319,23 @@ async def create_runbook_md(body: RunbookCreateRequest) -> JSONResponse:
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:48] or "custom-runbook"
     filename = f"{rb_id}-{slug}.md"
 
-    frontmatter = {
+    frontmatter: dict[str, object] = {
         "id": rb_id,
         "title": title,
-        "alert_types": ["incident", "precaution"],
-        "branches": ["app_degraded", "container_crash", "resource_pressure"],
-        "triggers": [t.strip() for t in body.triggers if t.strip()] or ["log_error_burst"],
-        "keywords": [k.strip().lower() for k in body.keywords if k.strip()],
-        "auto_actions": [a.strip() for a in body.auto_actions if a.strip()] or ["kubectl_command"],
-        "escalate_when": ["Cause persists after applying documented remediation"],
     }
+    if body.incident_id.strip():
+        frontmatter["source_incident"] = body.incident_id.strip()
+    frontmatter["created_at"] = datetime.now(timezone.utc).isoformat()
+    frontmatter.update(
+        {
+            "alert_types": ["incident", "precaution"],
+            "branches": ["app_degraded", "container_crash", "resource_pressure"],
+            "triggers": [t.strip() for t in body.triggers if t.strip()] or ["log_error_burst"],
+            "keywords": [k.strip().lower() for k in body.keywords if k.strip()],
+            "auto_actions": [a.strip() for a in body.auto_actions if a.strip()] or ["kubectl_command"],
+            "escalate_when": ["Cause persists after applying documented remediation"],
+        }
+    )
     md_text = f"---\n{yaml.safe_dump(frontmatter, sort_keys=False).strip()}\n---\n\n# {rb_id}: {title}\n\n{content}\n"
     (rb_dir / filename).write_text(md_text, encoding="utf-8")
 

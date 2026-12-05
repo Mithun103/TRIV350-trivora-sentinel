@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUpRight, FileText, RefreshCw, X } from "lucide-react";
+import { ArrowUpRight, BookPlus, FileText, RefreshCw, X } from "lucide-react";
 import { AdaptionLogo } from "./Brand";
 import { Button, Field, Tag } from "./ui";
 
@@ -11,6 +11,7 @@ export default function AdaptionModal({
   onClose,
   onFetchRunbooks,
   onIngestRunbook,
+  onGoToIncidents,
 }) {
   const [runbooks, setRunbooks] = useState([]);
   const [selectedFile, setSelectedFile] = useState("");
@@ -121,10 +122,10 @@ export default function AdaptionModal({
                     <h2 className="text-[15px] font-semibold tracking-tight text-ink">
                       Adaption Labs · Adaptive Data Ingest
                     </h2>
-                    <Tag t="info">{runbooks.length} .md runbooks</Tag>
+                    <Tag t="info">{runbooks.length} converted .md</Tag>
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
-                    Select one .md runbook to ingest that file alone into Adaptive Data
+                    Select one incident-converted .md runbook to ingest alone into Adaptive Data
                   </p>
                 </div>
               </div>
@@ -160,110 +161,153 @@ export default function AdaptionModal({
                 </div>
               )}
 
-              <div className="grid gap-4 md:grid-cols-[310px_minmax(0,1fr)]">
-                {/* Left column: clickable .md selector */}
-                <div className="flex flex-col gap-2.5">
-                  <Field
-                    aria-label="Filter .md runbooks"
-                    placeholder="Filter RB-XXX or filename…"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    className="w-full"
-                  />
+              {!loadingList && runbooks.length === 0 ? (
+                <div className="seam-well flex flex-col items-center justify-center rounded-lg px-6 py-12 text-center">
+                  <div className="grid h-11 w-11 place-items-center rounded-lg border border-rule-2 bg-paper-2">
+                    <BookPlus className="h-5 w-5 text-accent" aria-hidden="true" />
+                  </div>
+                  <h3 className="mt-4 text-[14px] font-semibold text-ink">
+                    No incident-converted .md runbooks yet
+                  </h3>
+                  <p className="mt-1.5 max-w-md text-xs leading-relaxed text-muted">
+                    Expand any incident in Incidents and click{" "}
+                    <span className="text-ink-2">Author Runbook</span> to save an incident-linked
+                    .md runbook. Built-in system runbooks (RB-001–RB-018) are excluded.
+                  </p>
+                  {onGoToIncidents && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="mt-4"
+                      onClick={() => {
+                        onClose();
+                        onGoToIncidents();
+                      }}
+                    >
+                      <BookPlus className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                      <span>Go to Incidents</span>
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-[310px_minmax(0,1fr)]">
+                  {/* Left column: clickable incident-converted .md selector */}
+                  <div className="flex flex-col gap-2.5">
+                    <Field
+                      aria-label="Filter incident-converted .md runbooks"
+                      placeholder="Filter RB-XXX, inc-xxx, or title…"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      className="w-full"
+                    />
 
-                  <div className="seam-well max-h-[360px] space-y-1.5 overflow-y-auto rounded-lg p-2">
-                    {loadingList ? (
-                      <div className="px-3 py-8 text-center text-xs text-muted">
-                        Loading data/runbooks/*.md…
-                      </div>
-                    ) : filtered.length === 0 ? (
-                      <div className="px-3 py-8 text-center text-xs text-muted">
-                        No matching .md runbooks found
-                      </div>
-                    ) : (
-                      filtered.map((rb) => {
-                        const isSelected = selected?.filename === rb.filename;
-                        return (
-                          <button
-                            key={rb.filename}
-                            type="button"
-                            onClick={() => {
-                              setSelectedFile(rb.filename);
-                              setStatusMsg("");
-                              setError("");
-                            }}
-                            className={`flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                              isSelected
-                                ? "border-accent/60 bg-paper-2 text-ink"
-                                : "border-transparent bg-transparent text-ink-2 hover:border-rule-2 hover:bg-paper-2/60 hover:text-ink"
-                            }`}
-                          >
-                            <FileText
-                              className={`mt-0.5 h-4 w-4 shrink-0 ${isSelected ? "text-accent" : "text-muted"}`}
-                              aria-hidden="true"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="measured truncate text-xs font-medium text-ink">
-                                {rb.filename}
+                    <div className="seam-well max-h-[360px] space-y-1.5 overflow-y-auto rounded-lg p-2">
+                      {loadingList ? (
+                        <div className="px-3 py-8 text-center text-xs text-muted">
+                          Loading incident-converted .md runbooks…
+                        </div>
+                      ) : filtered.length === 0 ? (
+                        <div className="px-3 py-8 text-center text-xs text-muted">
+                          No matching incident runbooks found
+                        </div>
+                      ) : (
+                        filtered.map((rb) => {
+                          const isSelected = selected?.filename === rb.filename;
+                          return (
+                            <button
+                              key={rb.filename}
+                              type="button"
+                              onClick={() => {
+                                setSelectedFile(rb.filename);
+                                setStatusMsg("");
+                                setError("");
+                              }}
+                              className={`flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                                isSelected
+                                  ? "border-accent/60 bg-paper-2 text-ink"
+                                  : "border-transparent bg-transparent text-ink-2 hover:border-rule-2 hover:bg-paper-2/60 hover:text-ink"
+                              }`}
+                            >
+                              <FileText
+                                className={`mt-0.5 h-4 w-4 shrink-0 ${isSelected ? "text-accent" : "text-muted"}`}
+                                aria-hidden="true"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="measured truncate text-xs font-medium text-ink">
+                                    {rb.id}
+                                  </span>
+                                  {rb.source_incident && (
+                                    <span className="measured shrink-0 text-[11px] text-cool">
+                                      {rb.source_incident}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="measured mt-0.5 truncate text-[11px] text-muted">
+                                  {rb.filename}
+                                </div>
+                                <div className="mt-0.5 truncate text-xs text-ink-2">{rb.title}</div>
                               </div>
-                              <div className="mt-0.5 truncate text-xs text-muted">{rb.title}</div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Right column: single selected .md preview */}
+                  <div className="seam-well flex min-w-0 flex-col rounded-lg p-4">
+                    {selected ? (
+                      <>
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-rule pb-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Tag t="info">{selected.id}</Tag>
+                              {selected.source_incident && (
+                                <Tag t="ok">{selected.source_incident}</Tag>
+                              )}
+                              <span className="measured truncate text-xs text-muted">
+                                {selected.filename}
+                              </span>
                             </div>
-                          </button>
-                        );
-                      })
+                            <h3 className="mt-1.5 text-[14px] font-semibold text-ink">
+                              {selected.title}
+                            </h3>
+                          </div>
+                          <span className="measured text-xs text-muted">{selected.bytes} B</span>
+                        </div>
+
+                        {(selected.triggers?.length > 0 || selected.keywords?.length > 0) && (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {(selected.triggers || []).slice(0, 4).map((tr) => (
+                              <Tag key={`tr-${tr}`} t="warn">
+                                {tr}
+                              </Tag>
+                            ))}
+                            {(selected.keywords || []).slice(0, 6).map((kw) => (
+                              <Tag key={`kw-${kw}`}>{kw}</Tag>
+                            ))}
+                          </div>
+                        )}
+
+                        <pre className="measured mt-3 max-h-[260px] flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-rule bg-paper-3 p-3.5 text-xs leading-relaxed text-ink-2">
+                          {selected.raw_markdown || selected.content}
+                        </pre>
+                      </>
+                    ) : (
+                      <div className="flex h-full min-h-[260px] items-center justify-center text-xs text-muted">
+                        Select an incident-converted .md runbook on the left to inspect and ingest it.
+                      </div>
                     )}
                   </div>
                 </div>
-
-                {/* Right column: single selected .md preview */}
-                <div className="seam-well flex min-w-0 flex-col rounded-lg p-4">
-                  {selected ? (
-                    <>
-                      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-rule pb-3">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Tag t="info">{selected.id}</Tag>
-                            <span className="measured truncate text-xs text-muted">
-                              {selected.filename}
-                            </span>
-                          </div>
-                          <h3 className="mt-1.5 text-[14px] font-semibold text-ink">
-                            {selected.title}
-                          </h3>
-                        </div>
-                        <span className="measured text-xs text-muted">{selected.bytes} B</span>
-                      </div>
-
-                      {(selected.triggers?.length > 0 || selected.keywords?.length > 0) && (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {(selected.triggers || []).slice(0, 4).map((tr) => (
-                            <Tag key={`tr-${tr}`} t="warn">
-                              {tr}
-                            </Tag>
-                          ))}
-                          {(selected.keywords || []).slice(0, 6).map((kw) => (
-                            <Tag key={`kw-${kw}`}>{kw}</Tag>
-                          ))}
-                        </div>
-                      )}
-
-                      <pre className="measured mt-3 max-h-[260px] flex-1 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-rule bg-paper-3 p-3.5 text-xs leading-relaxed text-ink-2">
-                        {selected.raw_markdown || selected.content}
-                      </pre>
-                    </>
-                  ) : (
-                    <div className="flex h-full min-h-[260px] items-center justify-center text-xs text-muted">
-                      Select an .md runbook on the left to inspect and ingest it.
-                    </div>
-                  )}
-                </div>
-              </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
                 <span className="measured truncate text-xs text-muted">
                   {selected
-                    ? `Selected: ${selected.filename} (1 record only)`
-                    : "No .md file selected"}
+                    ? `Selected: ${selected.filename} (${selected.source_incident || "incident"} · 1 record only)`
+                    : "No incident-converted .md selected"}
                 </span>
                 <Button
                   variant="primary"

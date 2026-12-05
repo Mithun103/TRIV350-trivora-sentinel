@@ -17,15 +17,23 @@ _RUNBOOKS_DIR = RUNBOOKS_DIR
 _FRONTMATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", re.DOTALL)
 
 
-def _parse_runbook(path: Path) -> Runbook | None:
-    raw = path.read_text(encoding="utf-8-sig").lstrip()
-    match = _FRONTMATTER_RE.match(raw)
+def _split_frontmatter(raw_text: str) -> tuple[dict, str] | None:
+    """Extract YAML frontmatter dict and markdown body if present."""
+    match = _FRONTMATTER_RE.match(raw_text.lstrip())
     if not match:
+        return None
+    meta = yaml.safe_load(match.group(1)) or {}
+    return (meta if isinstance(meta, dict) else {}), match.group(2).strip()
+
+
+def _parse_runbook(path: Path) -> Runbook | None:
+    raw = path.read_text(encoding="utf-8-sig")
+    parsed_fm = _split_frontmatter(raw)
+    if parsed_fm is None:
         logger.warning("Skipping runbook without YAML frontmatter: %s", path.name)
         return None
 
-    meta = yaml.safe_load(match.group(1)) or {}
-    body = match.group(2).strip()
+    meta, body = parsed_fm
     return Runbook(
         id=str(meta.get("id", path.stem)),
         title=str(meta.get("title", path.stem)),
@@ -75,11 +83,15 @@ def _resolve_runbook_path(filename: str, runbooks_dir: Path | None = None) -> Pa
 def _serialize_runbook_file(path: Path) -> dict:
     """Read raw markdown and frontmatter metadata for one .md runbook."""
     raw_markdown = path.read_text(encoding="utf-8-sig")
+    parsed_fm = _split_frontmatter(raw_markdown)
+    meta = parsed_fm[0] if parsed_fm else {}
     parsed = _parse_runbook(path)
     return {
         "filename": path.name,
         "id": parsed.id if parsed else path.stem,
         "title": parsed.title if parsed else path.stem,
+        "source_incident": str(meta.get("source_incident") or "").strip(),
+        "created_at": str(meta.get("created_at") or "").strip(),
         "branches": parsed.branches if parsed else [],
         "triggers": parsed.triggers if parsed else [],
         "keywords": parsed.keywords if parsed else [],
@@ -89,12 +101,16 @@ def _serialize_runbook_file(path: Path) -> dict:
     }
 
 
-def list_runbook_files(runbooks_dir: Path | None = None) -> list[dict]:
-    """List available .md runbook files with parsed metadata and markdown content."""
+def list_runbook_files(runbooks_dir: Path | None = None, *, incident_only: bool = True) -> list[dict]:
+    """List .md runbooks (defaulting to incident-converted runbooks only)."""
     directory = runbooks_dir or _RUNBOOKS_DIR
     if not directory.exists():
         return []
-    return [_serialize_runbook_file(path) for path in sorted(directory.glob("*.md")) if path.is_file()]
+    items = [_serialize_runbook_file(path) for path in sorted(directory.glob("*.md")) if path.is_file()]
+    if incident_only:
+        items = [it for it in items if it.get("source_incident")]
+    items.sort(key=lambda it: (it.get("created_at") or "", it.get("filename") or ""), reverse=True)
+    return items
 
 
 def get_runbook_file(filename: str, runbooks_dir: Path | None = None) -> dict:
