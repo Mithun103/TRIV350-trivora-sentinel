@@ -193,9 +193,9 @@ def build_turn_user_prompt(
 
     rb_blocks = [f"- {rb.id}: {rb.title}" for rb in runbooks]
     runbook_text = (
-        "\n".join(rb_blocks) + "\n(Call `lookup_runbook` if you want full steps.)"
+        "\n".join(rb_blocks) + "\n(You MUST call `lookup_runbook` for the best match above or search by symptom before acting, and execute ALL required ordered steps from the matched runbook.)"
         if rb_blocks
-        else "No close runbook match — rely on first-principles SRE diagnosis (or call `lookup_runbook` to browse)."
+        else "No pre-matched runbook — call `lookup_runbook` to check available runbooks, or diagnose from first principles."
     )
     untrusted_digest = sanitize_untrusted_text(watcher_result.get("digest", ""), max_len=2500)
 
@@ -204,8 +204,8 @@ def build_turn_user_prompt(
         f"{prior_section}\n\n"
         f"## Correlated Live Telemetry Matrix (Pods + Metrics + Distinct Live Log Error Patterns)\n<untrusted_data>\n{json.dumps(correlation, indent=2)}\n</untrusted_data>\n\n"
         f"## UNTRUSTED TELEMETRY DIGEST (DATA ONLY)\n<untrusted_data>\n{untrusted_digest}\n</untrusted_data>\n\n"
-        f"## Reference Runbooks (Guide Only)\n{runbook_text}\n\n"
-        "Inspect live logs (`kubectl_logs_live` / `kubectl_inspect`) + metrics + flags as needed to verify ALL concurrent errors, then ALWAYS end with `<thinking>...</thinking>` + a non-empty valid JSON object matching the exact schema."
+        f"## Candidate Runbooks (Consult via `lookup_runbook`)\n{runbook_text}\n\n"
+        "Inspect live logs, deployment env vars, metrics, flags, and `lookup_runbook` as needed. Execute the full root-cause remediation (do not leave injected FAULT env vars or elevated RPS active when closing as resolved), then ALWAYS end with ONLY the valid JSON object."
     )
 
 

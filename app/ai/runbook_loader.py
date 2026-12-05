@@ -123,6 +123,13 @@ def fetch_runbooks(
                 score += 6
                 matched_on.append(f"grep:{kw}")
 
+        # 5. Penalize runbooks written specifically for a different workload (e.g. shop-service vs api-service)
+        pod_names_str = " ".join(str(p.get("name", "")).lower() for p in snapshot.get("pods", []))
+        if "api-service" in pod_names_str and ("shop-service" in rb.keywords or "chaos-lab v2" in rb.title.lower()) and "api-service" not in rb.keywords:
+            score -= 10
+        elif "shop-service" in pod_names_str and "api-service" in rb.keywords and "shop-service" not in rb.keywords:
+            score -= 10
+
         if score > 0:
             scored.append(
                 Runbook(

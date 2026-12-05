@@ -353,16 +353,21 @@ def _apply_rollout_restart(apps: k8s.AppsV1Api, deploy: str, ns: str, *, inciden
     return f"Restarted deployment/{deploy} in {ns} (tagged sentinel.io/last-action)"
 
 
-def _apply_scale_deployment(apps: k8s.AppsV1Api, deploy: str, ns: str, requested_rep: int | None, *, incident_id: str = "") -> tuple[bool, str, str]:
+def _apply_scale_deployment(apps: k8s.AppsV1Api, deploy: str, ns: str, requested_rep: int | None, *, incident_id: str = "", allow_exact: bool = False) -> tuple[bool, str, str]:
     max_rep = max(1, int(getattr(cfg, "MAX_AUTO_REPLICAS", 3)))
     scale_obj = apps.read_namespaced_deployment_scale(name=deploy, namespace=ns, _request_timeout=_TIMEOUT)
     spec_rep = getattr(getattr(scale_obj, "spec", None), "replicas", None)
     current = int(spec_rep) if isinstance(spec_rep, int) and spec_rep >= 0 else 1
 
     requested = int(requested_rep) if isinstance(requested_rep, int) else (current + 1)
-    desired = max(1, min(requested, current + 1, max_rep))
-    if current >= max_rep or desired <= current:
-        return False, "capped", f"Already at {current}/{max_rep} replicas — scaling capped"
+    if allow_exact:
+        desired = max(1, min(requested, max_rep))
+        if desired == current:
+            return False, "skipped", f"Deployment {ns}/{deploy} already at {current} replica(s)"
+    else:
+        desired = max(1, min(requested, current + 1, max_rep))
+        if current >= max_rep or desired <= current:
+            return False, "capped", f"Already at {current}/{max_rep} replicas — scaling capped"
 
     apps.patch_namespaced_deployment_scale(
         name=deploy, namespace=ns, body={"spec": {"replicas": desired}}, _request_timeout=_TIMEOUT
@@ -551,7 +556,7 @@ def _exec_kubectl_command(apps: k8s.AppsV1Api, cmd_str: str, default_ns: str, *,
         target = clean[1].split("/", 1)[-1]
         m = _REPLICAS_RE.search(cmd_str)
         reps = int(m.group(1)) if m else None
-        return _apply_scale_deployment(apps, target, ns, reps, incident_id=incident_id)
+        return _apply_scale_deployment(apps, target, ns, reps, incident_id=incident_id, allow_exact=True)
 
     if len(clean) >= 3 and clean[0] == "rollout":
         sub = clean[1].lower()
