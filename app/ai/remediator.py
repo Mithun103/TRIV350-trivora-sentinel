@@ -501,11 +501,11 @@ def _exec_kubectl_command(apps: k8s.AppsV1Api, cmd_str: str, default_ns: str, *,
                 kv_pairs.append({"name": k, "value": v})
         if not kv_pairs:
             return False, "failed", "No KEY=VALUE env pairs provided"
-        tag = f"sentinel-{incident_id}" if incident_id else "sentinel-auto"
+        anns = _sentinel_annotations("kubectl_command", incident_id)
         patch = {
             "spec": {
                 "template": {
-                    "metadata": {"annotations": {"sentinel.io/last-action": tag, "sentinel.io/restartedAt": _utc_iso()}},
+                    "metadata": {"annotations": {"kubectl.kubernetes.io/restartedAt": datetime.now(timezone.utc).isoformat(), **anns}},
                     "spec": {"containers": [{"name": c_name, "env": kv_pairs}]},
                 }
             }
