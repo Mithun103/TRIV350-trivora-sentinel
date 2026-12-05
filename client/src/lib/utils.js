@@ -41,11 +41,24 @@ export const ledTone = {
 
 export function tagTone(st) {
   const s = String(st || "").toLowerCase();
-  if (["healthy", "resolved", "ok", "analyzed", "supported", "recovered"].includes(s)) return "ok";
-  if (["precaution", "pending", "warning", "cooldown", "assigned", "mitigated", "open", "paused"].includes(s)) return "warn";
-  if (["firing", "critical", "high", "failed", "error", "refuted", "unresolved", "unrecoverable", "escalated", "unready"].includes(s)) return "crit";
+  if (["healthy", "resolved", "escalated_resolved", "ok", "analyzed", "supported", "recovered", "executed", "fix"].includes(s)) return "ok";
+  if (["precaution", "pending", "warning", "cooldown", "assigned", "mitigated", "open", "paused", "mitigation", "buys_time"].includes(s)) return "warn";
+  if (["firing", "critical", "high", "failed", "error", "refuted", "unresolved", "unrecoverable", "escalated", "unready", "recurred", "blocked_by_policy", "blocked_repeat"].includes(s)) return "crit";
   if (["starting", "observe", "think", "act", "verify"].includes(s)) return "active";
   return "muted";
+}
+
+export function formatTimeAgo(isoOrMs) {
+  if (!isoOrMs) return "—";
+  const ts = typeof isoOrMs === "number" ? isoOrMs : Date.parse(isoOrMs);
+  if (!ts) return "—";
+  const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (sec < 60) return `${sec}s ago`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  return `${Math.floor(hr / 24)}d ago`;
 }
 
 export const ERR_RE = /\b(ERROR|FATAL|CRITICAL|EXCEPTION|TRACEBACK)\b|pool exhausted|503 Service/i;

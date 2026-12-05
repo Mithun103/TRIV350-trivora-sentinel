@@ -1,7 +1,36 @@
-import { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { ChevronDown, ChevronRight, Copy, Check } from "lucide-react";
 import { Panel, Tag, Bar, Button } from "./ui";
 import { tagTone } from "../lib/utils";
+
+const EASE = [0.16, 1, 0.3, 1];
+
+function TypedStream({ text, active }) {
+  const target = String(text || "");
+  const [state, setState] = useState({ target: "", shown: 0 });
+
+  useEffect(() => {
+    const isExt = target.startsWith(state.target);
+    const curShown = isExt ? state.shown : 0;
+    if (state.target === target && curShown >= target.length) return;
+    const step = Math.max(2, Math.ceil((target.length - curShown) / 14));
+    const delay = state.target !== target && !isExt ? 0 : 20;
+    const id = setTimeout(() => {
+      setState({ target, shown: Math.min(target.length, curShown + step) });
+    }, delay);
+    return () => clearTimeout(id);
+  }, [target, state]);
+
+  const shown = target.startsWith(state.target) ? state.shown : 0;
+  const typing = shown < target.length;
+  return (
+    <span>
+      {target.slice(0, shown)}
+      {(typing || active) && <span className="term-cursor ml-1" aria-hidden="true" />}
+    </span>
+  );
+}
 
 const PHASES = [
   ["observe", "Observe"],
@@ -22,7 +51,17 @@ const hypColor = {
 
 export default function SrePanel({ ai, aiResponse: r }) {
   const [sel, setSel] = useState(-1);
-  const [showSteps, setShowSteps] = useState(false);
+  const [stepsPref, setStepsPref] = useState(null);
+  const [copiedCmd, setCopiedCmd] = useState("");
+  const showSteps = stepsPref !== null ? stepsPref : Boolean(ai.busy);
+
+  const copyText = (text) => {
+    if (!text || !navigator?.clipboard) return;
+    navigator.clipboard.writeText(text).then(() => {
+      setCopiedCmd(text);
+      setTimeout(() => setCopiedCmd(""), 1500);
+    }).catch(() => {});
+  };
 
   const steps = ai.steps || [];
   const last = steps[steps.length - 1];
@@ -67,11 +106,15 @@ export default function SrePanel({ ai, aiResponse: r }) {
           ? "ok"
           : "idle";
 
+  const phasePct =
+    activeIdx >= 0 ? Math.max(0.15, (activeIdx + 1) / PHASES.length) : ai.busy ? 0.2 : 0;
+
   return (
     <Panel
-      index="05"
-      title="Autonomous SRE"
+      title="Autonomous Cloud SRE"
       status={panelStatus}
+      framed
+      accentTicks
       right={
         <div className="flex items-center gap-2">
           <Tag t={badge.t} live={badge.live}>
@@ -85,37 +128,44 @@ export default function SrePanel({ ai, aiResponse: r }) {
         </div>
       }
     >
-      {/* Slim Phase Rail */}
-      <div className="grid grid-cols-5 border-b border-dotted border-rule-2 pb-2.5 text-center text-[10px] uppercase tracking-[0.04em]">
-        {PHASES.map(([k, label], i) => {
-          let cls = "text-muted border-b border-transparent";
-          if (last) {
-            if (phase === "done") {
-              cls =
-                last.status === "ok"
-                  ? "text-status-ok border-b-2 border-status-ok"
-                  : "text-status-crit border-b-2 border-status-crit";
-            } else if (i < activeIdx) {
-              cls = "text-status-ok border-b border-status-ok/50";
-            } else if (i === activeIdx) {
-              cls = ai.busy
-                ? "text-accent border-b-2 border-accent"
-                : "text-status-ok border-b-2 border-status-ok";
+      {/* Top phase progress hairline matching hero terminal */}
+      <div className="relative -mx-5 -mt-5 mb-4 border-b border-rule bg-paper-3 px-5 py-2.5">
+        {phasePct > 0 && (
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-[2px] origin-left bg-accent transition-transform duration-300 ease-[var(--ease-out)]"
+            style={{ transform: `scaleX(${phasePct})` }}
+            aria-hidden="true"
+          />
+        )}
+        <div className="grid grid-cols-5 text-center text-[10px] uppercase tracking-[0.04em]">
+          {PHASES.map(([k, label], i) => {
+            let cls = "text-muted";
+            if (last) {
+              if (phase === "done") {
+                cls = last.status === "ok" ? "text-status-ok" : "text-status-crit";
+              } else if (i < activeIdx) {
+                cls = "text-status-ok";
+              } else if (i === activeIdx) {
+                cls = ai.busy ? "text-accent" : "text-status-ok";
+              }
             }
-          }
-          return (
-            <div key={k} className={`pb-1 font-medium ${cls}`}>
-              {label}
-            </div>
-          );
-        })}
+            return (
+              <div key={k} className={`font-medium ${cls}`}>
+                {label}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {!hasActivity ? (
-        <div className="mt-3 border border-rule bg-paper-3 px-4 py-6">
-          <div className="text-xs font-medium text-ink">Cluster nominal</div>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-muted">
-            Polling every 5s. Live reasoning, kubectl inspections, and policy-gated actions appear here when an anomaly triggers.
+        <div className="seam-well -mx-5 -mb-5 p-5">
+          <div className="measured text-xs text-ink">
+            <span className="text-accent">sentinel$ </span>
+            <TypedStream text="watching cloud telemetry every 5s" active />
+          </div>
+          <p className="mt-2.5 text-xs leading-relaxed text-muted">
+            Live reasoning, read-only diagnostics, and policy-gated actions type out here when an anomaly triggers.
           </p>
         </div>
       ) : (
@@ -179,8 +229,9 @@ export default function SrePanel({ ai, aiResponse: r }) {
               )}
 
               {thinking && (
-                <div className="seam-well measured max-h-24 overflow-y-auto whitespace-pre-wrap border border-rule p-3 text-[11px] leading-relaxed text-ink-2">
-                  {thinking}
+                <div className="seam-well measured max-h-44 overflow-y-auto whitespace-pre-wrap border-t border-b border-rule p-3.5 text-xs leading-relaxed text-ink-2">
+                  <span className="text-accent">sentinel$ </span>
+                  <TypedStream text={thinking} active={Boolean(ai.busy)} />
                 </div>
               )}
 
@@ -189,7 +240,7 @@ export default function SrePanel({ ai, aiResponse: r }) {
                   <Button
                     variant="ghost"
                     aria-expanded={showSteps}
-                    onClick={() => setShowSteps((v) => !v)}
+                    onClick={() => setStepsPref(!showSteps)}
                   >
                     {showSteps ? (
                       <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -198,28 +249,42 @@ export default function SrePanel({ ai, aiResponse: r }) {
                     )}
                     <span>{steps.length} trace step(s)</span>
                   </Button>
-                  {showSteps && (
-                    <div className="mt-2 max-h-48 divide-y divide-rule overflow-y-auto border-t border-rule">
-                      {steps.map((ev, i) => (
-                        <div key={i} className="flex items-start justify-between gap-2 py-2 text-[11px]">
-                          <div className="min-w-0">
-                            <span className="measured text-accent">
-                              [{ev.phase || "step"} #{ev.iter || 1}]
-                            </span>{" "}
-                            <span className="text-ink">{ev.title}</span>
-                            {ev.detail && (
-                              <div className="measured mt-0.5 break-words text-muted">
-                                {String(ev.detail)}
-                              </div>
-                            )}
-                          </div>
-                          <span className="measured shrink-0 text-muted">
-                            {ev.ts ? new Date(ev.ts).toLocaleTimeString() : ""}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <AnimatePresence>
+                    {showSteps && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.16, ease: EASE }}
+                        className="mt-2 max-h-56 divide-y divide-rule overflow-y-auto border-t border-rule bg-paper-3 px-3"
+                      >
+                        {steps.map((ev, i) => (
+                          <motion.div
+                            key={`${ev.iter || 1}-${ev.phase || "step"}-${i}`}
+                            initial={{ opacity: 0, y: 3 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ duration: 0.14, ease: EASE }}
+                            className="flex items-start justify-between gap-2 py-2.5 text-[11px]"
+                          >
+                            <div className="min-w-0">
+                              <span className="measured text-accent">
+                                [{ev.phase || "step"} #{ev.iter || 1}]
+                              </span>{" "}
+                              <span className="text-ink">{ev.title}</span>
+                              {ev.detail && (
+                                <div className="measured mt-0.5 break-words text-cool">
+                                  {String(ev.detail)}
+                                </div>
+                              )}
+                            </div>
+                            <span className="measured shrink-0 text-muted">
+                              {ev.ts ? new Date(ev.ts).toLocaleTimeString() : ""}
+                            </span>
+                          </motion.div>
+                        ))}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               )}
             </div>
@@ -243,9 +308,9 @@ export default function SrePanel({ ai, aiResponse: r }) {
                     {Number(r.ai_latency_ms || 0).toFixed(0)} ms
                   </span>
                 </div>
-                <div className="mt-1 text-xs font-medium text-ink">{r.root_cause || "—"}</div>
+                <div className="mt-1.5 text-xs font-medium leading-snug text-ink">{r.root_cause || "—"}</div>
                 {r.diagnosis && (
-                  <div className="mt-1 text-[11px] leading-relaxed text-ink-2">{r.diagnosis}</div>
+                  <div className="mt-1.5 text-xs leading-relaxed text-ink-2">{r.diagnosis}</div>
                 )}
                 {(r.runbooks_consulted || []).length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -301,9 +366,22 @@ export default function SrePanel({ ai, aiResponse: r }) {
                     ))}
                   </div>
                   {sel >= 0 && inspects[sel] && (
-                    <div className="seam-well measured mt-2.5 max-h-32 overflow-y-auto whitespace-pre-wrap border border-rule p-3 text-[11px] text-ink-2">
-                      <div className="mb-1 font-medium text-accent">
-                        {inspects[sel].reason || "Output"}
+                    <div className="seam-well measured mt-2.5 max-h-40 overflow-y-auto whitespace-pre-wrap border border-rule p-3 text-[11px] text-ink-2">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span className="font-medium text-accent">
+                          {inspects[sel].reason || "Output"}
+                        </span>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.04em] text-muted hover:text-ink"
+                          onClick={() => copyText(inspects[sel].command || inspects[sel].tool_name)}
+                        >
+                          {copiedCmd === (inspects[sel].command || inspects[sel].tool_name) ? (
+                            <><Check className="h-3 w-3 text-status-ok" aria-hidden="true" /> Copied</>
+                          ) : (
+                            <><Copy className="h-3 w-3" aria-hidden="true" /> Copy</>
+                          )}
+                        </button>
                       </div>
                       {inspects[sel].output_preview}
                     </div>
@@ -326,13 +404,18 @@ export default function SrePanel({ ai, aiResponse: r }) {
                           : "warn";
                       return (
                         <div key={i} className="py-2 first:pt-0 last:pb-0">
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="measured text-[11px] text-ink">
                               {a.action || a.kubectl_command}
                             </span>
-                            <Tag t={t}>
-                              {a.executed ? "Executed" : String(a.execution_status || "Pending")}
-                            </Tag>
+                            <div className="flex items-center gap-1.5">
+                              {a.action_class && (
+                                <Tag t={tagTone(a.action_class)}>{a.action_class}</Tag>
+                              )}
+                              <Tag t={t}>
+                                {a.executed ? "Executed" : String(a.execution_status || "Pending")}
+                              </Tag>
+                            </div>
                           </div>
                           <div className="mt-1 text-[11px] text-ink-2">
                             {a.execution_message || a.reason}

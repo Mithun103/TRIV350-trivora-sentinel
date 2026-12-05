@@ -28,9 +28,32 @@ const sevBorder = {
   muted: "border-l-rule-2",
 };
 
-export default function PodsPanel({ tel, podWatchers, history, selected, onSelect, onOpenLogs }) {
+export default function PodsPanel({
+  tel,
+  podWatchers,
+  history,
+  selected,
+  onSelect,
+  onOpenLogs,
+  monitoredPods = null,
+  onSetMonitoredPods,
+}) {
   const [expanded, setExpanded] = useState("");
+  const [degradedOnly, setDegradedOnly] = useState(false);
   const pods = tel.pods || [];
+  const allPodNames = pods.map((p) => p.name);
+  const isAllMonitored = monitoredPods === null;
+  const isPodMonitored = (name) => isAllMonitored || monitoredPods.includes(name);
+  const monitoredCount = isAllMonitored
+    ? pods.length
+    : pods.filter((p) => monitoredPods.includes(p.name)).length;
+
+  const togglePodMonitor = (name) => {
+    if (!onSetMonitoredPods) return;
+    const base = isAllMonitored ? allPodNames : monitoredPods;
+    const next = base.includes(name) ? base.filter((p) => p !== name) : [...base, name];
+    onSetMonitoredPods(next.length === allPodNames.length && allPodNames.length > 0 ? null : next);
+  };
   const { mMap, missing } = podMetrics(tel);
   const wMap = {};
   for (const pw of podWatchers) {
@@ -38,28 +61,55 @@ export default function PodsPanel({ tel, podWatchers, history, selected, onSelec
     wMap[sc.includes("/") ? sc.split("/").slice(1).join("/") : sc] = pw;
   }
 
+  const sevOrder = { crit: 0, warn: 1, active: 2, ok: 3, muted: 4 };
+  const sortedPods = [...pods].sort((a, b) => {
+    const wa = wMap[a.name]?.status || (a.ready ? "healthy" : "unready");
+    const wb = wMap[b.name]?.status || (b.ready ? "healthy" : "unready");
+    const da = sevOrder[tagTone(wa)] ?? 4;
+    const db = sevOrder[tagTone(wb)] ?? 4;
+    return da !== db ? da - db : String(a.name).localeCompare(String(b.name));
+  });
+  const visiblePods = degradedOnly
+    ? sortedPods.filter((p) => !p.ready || ["crit", "warn", "active"].includes(tagTone(wMap[p.name]?.status)))
+    : sortedPods;
+
   const hasCrit = pods.some((p) => !p.ready || tagTone(wMap[p.name]?.status) === "crit");
   const hasWarn = pods.some((p) => tagTone(wMap[p.name]?.status) === "warn");
   const panelStatus = hasCrit ? "crit" : hasWarn ? "warn" : "idle";
 
   return (
     <Panel
-      index="01"
       title="Pod inventory"
       status={panelStatus}
       right={
-        <span className="measured text-[11px] text-muted">
-          {pods.length} active{tel.collected_at ? ` / ${new Date(tel.collected_at).toLocaleTimeString()}` : ""}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {onSetMonitoredPods && pods.length > 0 && !isAllMonitored && (
+            <Button variant="secondary" size="sm" onClick={() => onSetMonitoredPods(null)}>
+              Monitor all ({pods.length})
+            </Button>
+          )}
+          {(hasCrit || hasWarn) && (
+            <Button
+              variant={degradedOnly ? "primary" : "secondary"}
+              size="sm"
+              onClick={() => setDegradedOnly((v) => !v)}
+            >
+              {degradedOnly ? "Showing degraded" : "Degraded only"}
+            </Button>
+          )}
+          <span className="measured text-[11px] text-muted">
+            {monitoredCount}/{pods.length} monitored{tel.collected_at ? ` · ${new Date(tel.collected_at).toLocaleTimeString()}` : ""}
+          </span>
+        </div>
       }
     >
       <div className="divide-y divide-rule">
-        {!pods.length && (
+        {!visiblePods.length && (
           <div className="py-10 text-center text-xs text-muted">
-            Waiting for live pod status...
+            {pods.length ? "No degraded pods right now." : "Waiting for live pod status..."}
           </div>
         )}
-        {pods.map((p) => {
+        {visiblePods.map((p) => {
           const pm = mMap[p.name] || { cpu: 0, mem: 0 };
           const hist = history.pods[p.name] || { cpu: [], mem: [] };
           const restarts = (p.containers || []).reduce((a, c) => a + Number(c.restarts || 0), 0);
@@ -82,16 +132,32 @@ export default function PodsPanel({ tel, podWatchers, history, selected, onSelec
                 isSelected ? "border-l-accent" : sevBorder[toneKey]
               }`}
             >
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() => {
-                  const next = isOpen ? "" : p.name;
-                  setExpanded(next);
-                  onSelect(isSelected ? "" : p.name);
-                }}
-                className="flex w-full flex-wrap items-center justify-between gap-3 py-3 pl-3 pr-1 text-left hover:bg-paper-3/70"
-              >
+              <div className="flex w-full items-center gap-2 pl-2 pr-1 hover:bg-paper-3/70">
+                {onSetMonitoredPods && (
+                  <label
+                    className="flex shrink-0 cursor-pointer items-center p-1"
+                    title={isPodMonitored(p.name) ? "Monitored in background (uncheck to pause)" : "Paused (check to monitor in background)"}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`Monitor ${p.name} in background`}
+                      checked={isPodMonitored(p.name)}
+                      onChange={() => togglePodMonitor(p.name)}
+                      className="h-3.5 w-3.5 accent-[var(--color-accent)] cursor-pointer"
+                    />
+                  </label>
+                )}
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => {
+                    const next = isOpen ? "" : p.name;
+                    setExpanded(next);
+                    onSelect(isSelected ? "" : p.name);
+                  }}
+                  className="flex flex-1 flex-wrap items-center justify-between gap-3 py-3 text-left"
+                >
                 <div className="flex min-w-0 items-center gap-2.5">
                   {isOpen ? (
                     <ChevronDown className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
@@ -115,35 +181,36 @@ export default function PodsPanel({ tel, podWatchers, history, selected, onSelec
                     {restarts} rst
                   </span>
                 </div>
-              </button>
+                </button>
+              </div>
 
               {isOpen && (
-                <div className="mb-3 ml-3 border border-rule bg-paper-3 p-4">
+                <div className="seam-well border-t border-rule px-4 py-4">
                   <div className="grid grid-cols-2 divide-y divide-rule border-b border-rule sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
                     <StatCell
-                      className="!px-2 !py-2 first:!pl-0"
+                      className="px-2 py-2 first:pl-0"
                       label="Phase / ready"
                       value={`${p.phase} / ${p.ready ? "True" : "False"}`}
-                      valueClass="!text-xs"
+                      valueClass="text-xs"
                       sub={reason || "Container running"}
                     />
                     <StatCell
-                      className="!px-2 !py-2"
+                      className="px-2 py-2"
                       label="Age"
                       value={p.age_seconds != null ? `${Math.floor(p.age_seconds)}s` : "—"}
-                      valueClass="!text-xs"
+                      valueClass="text-xs"
                     />
                     <StatCell
-                      className="!px-2 !py-2"
+                      className="px-2 py-2"
                       label="Branch"
                       value={pw.predicted_branch || "—"}
-                      valueClass="!text-xs"
+                      valueClass="text-xs"
                     />
                     <StatCell
-                      className="!px-2 !py-2"
+                      className="px-2 py-2"
                       label="Latency"
                       value={app?.latency_ms ? `${Number(app.latency_ms).toFixed(1)} ms` : "—"}
-                      valueClass="!text-xs"
+                      valueClass="text-xs"
                     />
                     <div className="flex items-center justify-between gap-2 px-2 py-2">
                       <div>

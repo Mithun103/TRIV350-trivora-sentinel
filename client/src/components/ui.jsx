@@ -12,69 +12,42 @@ export function Button({
   ...rest
 }) {
   const isDisabled = disabled || loading;
+  const pad = size === "sm" ? "min-h-[30px] px-2.5 text-xs" : "min-h-[36px] px-3.5 text-xs";
 
-  if (variant === "ghost") {
-    return (
-      <button
-        type={type}
-        disabled={isDisabled}
-        aria-busy={loading || undefined}
-        className={`hw-btn-ghost ${className}`}
-        {...rest}
-      >
-        {loading && (
-          <span className="hw-seg-loader" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </span>
-        )}
-        <span className="inline-flex items-center gap-1.5">{children}</span>
-        {hotkey && !loading && (
-          <kbd className="border border-rule-2 bg-paper-3 px-1 py-0.5 text-[10px] leading-none text-muted">
-            {hotkey}
-          </kbd>
-        )}
-      </button>
-    );
-  }
-
-  const tierClass = variant === "primary" ? "hw-btn--primary" : "hw-btn--secondary";
-  const facePad = size === "sm" ? "!min-h-[32px] !px-3" : "";
+  const base =
+    variant === "primary"
+      ? `inline-flex items-center justify-center gap-2 border border-accent bg-accent font-medium text-accent-ink transition-colors duration-[var(--dur-micro)] hover:bg-accent-hi active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`
+      : variant === "ghost"
+        ? `inline-flex items-center justify-center gap-1.5 border border-transparent bg-transparent font-medium text-ink-2 transition-colors duration-[var(--dur-micro)] hover:text-ink hover:bg-paper-2 active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`
+        : `inline-flex items-center justify-center gap-2 border border-rule-2 bg-paper-2 font-medium text-ink transition-colors duration-[var(--dur-micro)] hover:border-accent hover:bg-paper-3 active:translate-y-px disabled:opacity-45 disabled:cursor-not-allowed ${pad}`;
 
   return (
     <button
       type={type}
       disabled={isDisabled}
       aria-busy={loading || undefined}
-      className={`hw-btn ${tierClass} ${className}`}
+      className={`whitespace-nowrap ${base} ${className}`}
       {...rest}
     >
-      <span className="hw-btn__edge" aria-hidden="true" />
-      <span className={`hw-btn__face ${facePad}`}>
-        <span className="hw-btn__sweep" aria-hidden="true" />
-        <span className="relative z-10 inline-flex items-center gap-2">
-          {loading && (
-            <span className="hw-seg-loader" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </span>
-          )}
-          <span>{children}</span>
-          {hotkey && !loading && (
-            <kbd
-              className={`border px-1 py-0.5 text-[10px] leading-none ${
-                variant === "primary"
-                  ? "border-accent-ink/40 bg-accent-ink/15 text-accent-ink"
-                  : "border-rule-2 bg-paper-3 text-muted"
-              }`}
-            >
-              {hotkey}
-            </kbd>
-          )}
+      {loading && (
+        <span className="hw-seg-loader" aria-hidden="true">
+          <span />
+          <span />
+          <span />
         </span>
-      </span>
+      )}
+      <span className="inline-flex items-center gap-1.5">{children}</span>
+      {hotkey && !loading && (
+        <kbd
+          className={`border px-1 py-0.5 text-[10px] leading-none ${
+            variant === "primary"
+              ? "border-accent-ink/35 bg-accent-ink/15 text-accent-ink"
+              : "border-rule-2 bg-paper-3 text-muted"
+          }`}
+        >
+          {hotkey}
+        </kbd>
+      )}
     </button>
   );
 }
@@ -88,27 +61,18 @@ export function IconButton({
   children,
   ...rest
 }) {
-  const tierClass = variant === "primary" ? "hw-btn--primary" : "hw-btn--secondary";
   return (
-    <button
+    <Button
       type={type}
+      variant={variant}
+      size="sm"
+      hotkey={hotkey}
       disabled={disabled}
-      className={`hw-btn ${tierClass} ${className}`}
+      className={className}
       {...rest}
     >
-      <span className="hw-btn__edge" aria-hidden="true" />
-      <span className="hw-btn__face !min-h-[32px] !px-2.5">
-        <span className="hw-btn__sweep" aria-hidden="true" />
-        <span className="relative z-10 inline-flex items-center gap-1.5">
-          {children}
-          {hotkey && (
-            <kbd className="border border-rule-2 bg-paper-3 px-1 py-0.5 text-[10px] leading-none text-muted">
-              {hotkey}
-            </kbd>
-          )}
-        </span>
-      </span>
-    </button>
+      {children}
+    </Button>
   );
 }
 
@@ -118,23 +82,25 @@ export function Tab({ active = false, count = null, children, className = "", ..
       type="button"
       role="tab"
       aria-selected={active}
-      className={`relative inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-2.5 text-xs font-medium uppercase tracking-[0.04em] transition-colors duration-[var(--dur-short)] ${
+      className={`relative inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-1 py-3 text-xs font-medium tracking-[0.02em] transition-colors duration-[var(--dur-short)] ${
         active
           ? "border-accent text-ink"
           : "border-transparent text-muted hover:text-ink-2"
       } ${className}`}
       {...rest}
     >
-      <span className={active ? "text-accent" : "text-rule-2"} aria-hidden="true">
-        [
-      </span>
       <span>{children}</span>
       {count !== null && (
-        <span className="measured text-[11px] text-muted">{count}</span>
+        <span
+          className={`measured border px-1.5 py-0.5 text-[10px] leading-none ${
+            active
+              ? "border-accent/40 bg-accent-soft text-accent"
+              : "border-rule bg-paper-3 text-muted"
+          }`}
+        >
+          {count}
+        </span>
       )}
-      <span className={active ? "text-accent" : "text-rule-2"} aria-hidden="true">
-        ]
-      </span>
     </button>
   );
 }
@@ -147,45 +113,62 @@ const BRACKET_TONES = {
 };
 
 export function Panel({
-  index,
   title,
   right,
   status = "idle",
+  framed = false,
+  accentTicks = false,
   children,
   className = "",
 }) {
   const bColor = BRACKET_TONES[status] || BRACKET_TONES.idle;
-  const heading = index ? `${index} // ${title}` : title;
+
+  if (!framed) {
+    return (
+      <section className={`relative min-w-0 ${className}`}>
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
+          <h2 className="display-wide text-sm font-medium tracking-[-0.01em] text-ink">
+            {title}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">{right}</div>
+        </header>
+        <div>{children}</div>
+      </section>
+    );
+  }
 
   return (
     <section
-      className={`relative min-w-0 border border-rule bg-paper-2 p-4 ${className}`}
+      className={`relative min-w-0 border border-rule bg-paper-2 ${className}`}
     >
-      {/* Four corner brackets */}
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute -top-px -left-px h-2.5 w-2.5 border-t border-l ${bColor}`}
-      />
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute -top-px -right-px h-2.5 w-2.5 border-t border-r ${bColor}`}
-      />
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute -bottom-px -left-px h-2.5 w-2.5 border-b border-l ${bColor}`}
-      />
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute -right-px -bottom-px h-2.5 w-2.5 border-r border-b ${bColor}`}
-      />
+      {accentTicks && (
+        <>
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute -top-px -left-px h-2.5 w-2.5 border-t border-l ${bColor}`}
+          />
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute -top-px -right-px h-2.5 w-2.5 border-t border-r ${bColor}`}
+          />
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute -bottom-px -left-px h-2.5 w-2.5 border-b border-l ${bColor}`}
+          />
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute -right-px -bottom-px h-2.5 w-2.5 border-r border-b ${bColor}`}
+          />
+        </>
+      )}
 
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-dotted border-rule-2 pb-2.5">
-        <h2 className="display-wide text-[11px] font-medium uppercase tracking-[0.04em] text-ink-2">
-          {heading}
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper-2 px-5 py-3.5">
+        <h2 className="display-wide text-xs font-medium tracking-[0.02em] text-ink">
+          {title}
         </h2>
         <div className="flex flex-wrap items-center gap-2">{right}</div>
       </header>
-      <div className="pt-3">{children}</div>
+      <div className="p-5">{children}</div>
     </section>
   );
 }
@@ -201,7 +184,7 @@ export function Tag({ t = "muted", live = false, title, children, className = ""
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-chip)] border px-2 py-1 font-body text-[10px] font-medium uppercase leading-none tracking-[0.04em] ${boxTone} ${className}`}
     >
       <span
-        className={`h-1.5 w-1.5 shrink-0 ${live ? "bg-accent" : led}`}
+        className={`h-1.5 w-1.5 shrink-0 ${live ? "bg-accent animate-pulse" : led}`}
         aria-hidden="true"
       />
       <span>{children}</span>
@@ -212,17 +195,17 @@ export function Tag({ t = "muted", live = false, title, children, className = ""
 export function StatCell({ label, value, sub, status, valueClass = "", className = "" }) {
   const led = status ? ledTone[status] || ledTone.muted : null;
   return (
-    <div className={`min-w-0 px-4 py-3 ${className}`}>
+    <div className={`min-w-0 px-5 py-4 ${className}`}>
       <div className="flex items-center gap-1.5">
         {led && <span className={`h-1.5 w-1.5 shrink-0 ${led}`} aria-hidden="true" />}
         <span className="text-[11px] uppercase tracking-[0.03em] text-muted">{label}</span>
       </div>
       <div
-        className={`display-wide mt-1 truncate text-xl font-medium tracking-[-0.03em] text-ink sm:text-2xl ${valueClass}`}
+        className={`display-wide mt-1.5 truncate text-xl font-medium tracking-[-0.03em] text-ink sm:text-2xl ${valueClass}`}
       >
         {value}
       </div>
-      {sub && <div className="measured mt-0.5 truncate text-[11px] text-muted">{sub}</div>}
+      {sub && <div className="measured mt-1 truncate text-[11px] text-muted">{sub}</div>}
     </div>
   );
 }
@@ -230,7 +213,7 @@ export function StatCell({ label, value, sub, status, valueClass = "", className
 export function Field({ className = "", ...rest }) {
   return (
     <input
-      className={`min-h-[36px] rounded-[var(--radius-field)] border border-rule-2 bg-paper-3 px-3 font-body text-xs text-ink placeholder:text-muted ${className}`}
+      className={`min-h-[34px] rounded-[var(--radius-field)] border border-rule-2 bg-paper-3 px-3 font-body text-xs text-ink placeholder:text-muted transition-colors duration-[var(--dur-micro)] focus:border-accent ${className}`}
       {...rest}
     />
   );
@@ -239,7 +222,7 @@ export function Field({ className = "", ...rest }) {
 export function SelectField({ className = "", children, ...rest }) {
   return (
     <select
-      className={`min-h-[36px] rounded-[var(--radius-field)] border border-rule-2 bg-paper-3 px-2.5 font-body text-xs text-ink ${className}`}
+      className={`min-h-[34px] rounded-[var(--radius-field)] border border-rule-2 bg-paper-3 px-2.5 font-body text-xs text-ink transition-colors duration-[var(--dur-micro)] focus:border-accent ${className}`}
       {...rest}
     >
       {children}
@@ -297,7 +280,7 @@ export function ChartCard({ label, data, color, unit, na, foot }) {
           {na ? "N/A" : has ? `${latest.toFixed(latest >= 10 || latest === 0 ? 0 : 1)} ${unit}` : "—"}
         </span>
       </div>
-      <div className="mt-2 grid h-[68px] place-items-center bg-paper-3">
+      <div className="mt-2 grid h-[72px] place-items-center bg-paper-2/60">
         {na ? (
           <span className="px-2 text-center text-[11px] text-muted">{na}</span>
         ) : (

@@ -145,20 +145,12 @@ const PIPELINE = [
   },
 ];
 
-function prefersReducedMotion() {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 export default function Landing() {
   const [sessionId, setSessionId] = useState(SESSIONS[0].id);
   const [paused, setPaused] = useState(false);
   const [runKey, setRunKey] = useState(0);
-  const [entryIdx, setEntryIdx] = useState(() => (prefersReducedMotion() ? 99 : 0));
-  const [charCount, setCharCount] = useState(() => (prefersReducedMotion() ? 999 : 0));
+  const [entryIdx, setEntryIdx] = useState(0);
+  const [charCount, setCharCount] = useState(0);
 
   const session = SESSIONS.find((s) => s.id === sessionId) || SESSIONS[0];
   const entries = session.entries;
@@ -166,7 +158,7 @@ export default function Landing() {
   const progress = Math.min(1, entries.length ? entryIdx / entries.length : 1);
 
   useEffect(() => {
-    if (prefersReducedMotion() || paused || done) return;
+    if (paused || done) return;
 
     const current = entries[entryIdx];
     if (!current) return;
@@ -187,15 +179,9 @@ export default function Landing() {
   const selectSession = (id) => {
     setSessionId(id);
     setPaused(false);
-    if (prefersReducedMotion()) {
-      const next = SESSIONS.find((s) => s.id === id) || SESSIONS[0];
-      setEntryIdx(next.entries.length);
-      setCharCount(999);
-    } else {
-      setEntryIdx(0);
-      setCharCount(0);
-      setRunKey((k) => k + 1);
-    }
+    setEntryIdx(0);
+    setCharCount(0);
+    setRunKey((k) => k + 1);
   };
 
   const replay = () => {
@@ -251,7 +237,7 @@ export default function Landing() {
                   transition={{ duration: 0.45, delay: 0.06, ease: EASE }}
                   className="max-w-[15ch] text-[length:var(--text-display)] leading-[1.06] tracking-[var(--tracking-display)] text-ink"
                 >
-                  Kubernetes triage on live streams.
+                  Cloud SRE on live telemetry.
                 </motion.h1>
 
                 <motion.p
@@ -260,7 +246,7 @@ export default function Landing() {
                   transition={{ duration: 0.45, delay: 0.12, ease: EASE }}
                   className="mt-5 max-w-[38ch] text-[length:var(--text-lead)] leading-[1.5] text-ink-2"
                 >
-                  Watch pods, inspect real kubectl output, and gate automated fixes behind cluster policy.
+                  Monitor cloud workloads starting with Kubernetes, stream live diagnostics, and gate automated fixes behind policy.
                 </motion.p>
 
                 <motion.div
@@ -412,7 +398,7 @@ export default function Landing() {
                     Three steps from telemetry to verified fix.
                   </h2>
                   <p className="mt-4 text-[length:var(--text-lead)] text-ink-2">
-                    Every incident moves through real Kubernetes read checks before a single cluster mutation runs.
+                    Every cloud incident moves through live read checks before a single infrastructure mutation runs.
                   </p>
                 </div>
                 <pre
@@ -467,7 +453,7 @@ export default function Landing() {
                   Open the live console.
                 </h2>
                 <p className="mt-3 max-w-[46ch] text-[length:var(--text-lead)] text-ink-2">
-                  Minimal workload status, essential latency and 5xx KPIs, and live SRE loop inspection.
+                  Minimal cloud workload status, essential latency and 5xx KPIs, and live autonomous SRE inspection.
                 </p>
               </div>
               <Link to="/dashboard" className="btn-secondary shrink-0">
@@ -482,7 +468,7 @@ export default function Landing() {
             <div>
               <SentinelBrand size="md" />
               <p className="mt-3 text-sm text-muted">
-                Kubernetes telemetry and autonomous SRE console.
+                Cloud infrastructure telemetry and autonomous SRE console.
               </p>
             </div>
             <nav aria-label="Footer" className="flex items-center gap-6 text-sm font-medium text-ink-2">

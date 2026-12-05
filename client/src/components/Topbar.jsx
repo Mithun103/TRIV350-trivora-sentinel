@@ -89,91 +89,90 @@ export default function Topbar({ t }) {
 
   return (
     <>
-      <header className="border-b border-dotted border-rule-2 pb-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-            <Link to="/" className="border-r border-rule pr-3 sm:pr-4 no-underline" aria-label="Sentinel home">
-              <SentinelBrand size="sm" />
-            </Link>
-            <div className="text-xs text-muted">
-              <span className="measured font-medium text-ink">{tel.cluster || "local"}</span>
-              <span className="px-1 text-rule-2">/</span>
-              <span className="measured font-medium text-accent">{tel.namespace || "default"}</span>
-            </div>
-            <Tag t={connTone} live={t.conn === "live"}>
-              {t.conn === "live" ? "Live SSE" : t.conn}
-            </Tag>
-            {age !== null && (
-              <span className="measured text-[11px] text-muted">
-                {age === 0 ? "0s" : `${age}s ago`}
-              </span>
-            )}
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-rule pb-4">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+          <Link to="/" className="border-r border-rule pr-3 sm:pr-4 no-underline" aria-label="Sentinel home">
+            <SentinelBrand size="sm" />
+          </Link>
+          <div className="text-xs text-muted">
+            <span className="measured font-medium text-cool">{tel.cluster || "local"}</span>
+            <span className="px-1.5 text-rule-2">/</span>
+            <span className="measured font-medium text-accent">{tel.namespace || "default"}</span>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/"
-              className="hw-btn-ghost text-xs no-underline"
-            >
-              Home
-            </Link>
-            <Button
-              variant="ghost"
-              hotkey="E"
-              aria-expanded={endpointOpen}
-              onClick={() => setShowEndpoint((v) => !v)}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Endpoint</span>
-            </Button>
-            <IconButton
-              variant="secondary"
-              hotkey="R"
-              aria-label="Refresh telemetry and incidents"
-              onClick={() => {
-                t.refresh();
-                t.fetchIncidents();
-              }}
-            >
-              <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Refresh</span>
-            </IconButton>
-            <Button
-              variant="primary"
-              size="sm"
-              hotkey="S"
-              loading={t.scanning}
-              onClick={t.scanNow}
-            >
-              <Activity className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t.scanning ? "Scanning…" : "Scan now"}</span>
-            </Button>
-          </div>
+          <Tag t={connTone} live={t.conn === "live"}>
+            {t.conn === "live" ? "Live SSE" : t.conn}
+          </Tag>
+          {age !== null && (
+            <span className="measured text-[11px] text-muted">
+              {age === 0 ? "0s" : `${age}s ago`}
+            </span>
+          )}
         </div>
 
-        {endpointOpen && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border border-rule bg-paper-3 px-3 py-2">
-            <div className="flex flex-1 flex-wrap items-center gap-2">
-              <label htmlFor="backend-url" className="text-[11px] uppercase tracking-[0.04em] text-muted">
-                Backend
-              </label>
-              <Field
-                id="backend-url"
-                className="min-w-[200px] flex-1 sm:max-w-sm"
-                value={t.base}
-                placeholder="Blank uses dev proxy (/api)"
-                onChange={(e) => t.setBase(e.target.value)}
-              />
-              <Button variant="secondary" size="sm" onClick={t.connect}>
-                Connect
-              </Button>
-            </div>
-            <span className="measured text-[11px] text-muted">
-              polls {st?.poll_count ?? 0}
-            </span>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/"
+            className="inline-flex min-h-[30px] items-center px-2.5 text-xs font-medium text-ink-2 no-underline transition-colors hover:text-accent"
+          >
+            Home
+          </Link>
+          <Button
+            variant="ghost"
+            size="sm"
+            hotkey="E"
+            aria-expanded={endpointOpen}
+            onClick={() => setShowEndpoint((v) => !v)}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Endpoint</span>
+          </Button>
+          <IconButton
+            variant="secondary"
+            hotkey="R"
+            aria-label="Refresh telemetry and incidents"
+            onClick={() => {
+              t.refresh();
+              t.fetchIncidents();
+            }}
+          >
+            <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Refresh</span>
+          </IconButton>
+          <Button
+            variant="primary"
+            size="sm"
+            hotkey="S"
+            loading={t.scanning}
+            onClick={t.scanNow}
+          >
+            <Activity className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t.scanning ? "Scanning…" : "Scan now"}</span>
+          </Button>
+        </div>
       </header>
+
+      {endpointOpen && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border border-rule bg-paper-2 px-4 py-2.5">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <label htmlFor="backend-url" className="text-[11px] uppercase tracking-[0.04em] text-muted">
+              Backend
+            </label>
+            <Field
+              id="backend-url"
+              className="min-w-[200px] flex-1 sm:max-w-sm"
+              value={t.base}
+              placeholder="Blank uses dev proxy (/api)"
+              onChange={(e) => t.setBase(e.target.value)}
+            />
+            <Button variant="secondary" size="sm" onClick={t.connect}>
+              Connect
+            </Button>
+          </div>
+          <span className="measured text-[11px] text-muted">
+            polls {st?.poll_count ?? 0}
+          </span>
+        </div>
+      )}
 
       {ai.paused && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-accent/50 border-l-4 border-l-accent bg-accent-soft px-4 py-2.5">
@@ -189,7 +188,7 @@ export default function Topbar({ t }) {
           </div>
           <div className="flex items-center gap-2">
             {ai.lockedId && (
-              <Button variant="secondary" size="sm" onClick={t.resume}>
+              <Button variant="secondary" size="sm" onClick={() => t.resolveAndResume(ai.lockedId)}>
                 Resolve and resume
               </Button>
             )}
@@ -200,7 +199,27 @@ export default function Topbar({ t }) {
         </div>
       )}
 
-      <section aria-label="Essential cluster metrics" className="mb-6 border-b border-rule">
+      {t.notice && (
+        <div
+          role="status"
+          className={`mt-3 flex items-center justify-between gap-3 border px-3 py-2 text-xs ${
+            t.notice.tone === "crit"
+              ? "border-status-crit/40 bg-status-crit-soft text-status-crit"
+              : "border-status-ok/40 bg-status-ok-soft text-status-ok"
+          }`}
+        >
+          <span>{t.notice.text}</span>
+          <button
+            type="button"
+            className="text-[11px] uppercase tracking-[0.04em] opacity-80 hover:opacity-100"
+            onClick={() => t.setNotice(null)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <section aria-label="Essential cluster metrics" className="mb-7 border-b border-rule">
         <div className="grid grid-cols-2 divide-y divide-rule md:grid-cols-4 md:divide-x md:divide-y-0">
           <StatCell
             className="first:pl-0"
@@ -231,7 +250,7 @@ export default function Topbar({ t }) {
             sub={latencySub}
           />
           <StatCell
-            label="SRE engine"
+            label="Cloud SRE"
             status={sreStatus}
             value={sreState}
             valueClass={sreValueClass}

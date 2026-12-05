@@ -16,8 +16,17 @@ export function useTelemetry() {
     const [incidents, setIncidents] = useState({ items: [], backend: "" });
     const [history, setHistory] = useState(emptyHist);
     const [scanning, setScanning] = useState(false);
+    const [notice, setNotice] = useState(null);
+    const [monitoredPods, setMonitoredPodsState] = useState(null);
     const esRef = useRef(null);
+    const noticeTimer = useRef(null);
     const lastCompleted = useRef(-1);
+
+    const pushNotice = useCallback((tone, text) => {
+        if (noticeTimer.current) clearTimeout(noticeTimer.current);
+        setNotice({ tone, text });
+        noticeTimer.current = setTimeout(() => setNotice(null), 4000);
+    }, []);
 
     const url = useCallback((p) => base.replace(/\/+$/, "") + p, [base]);
 
@@ -57,12 +66,13 @@ export function useTelemetry() {
         });
         setPayload(p);
         setAiFrom(p);
+        if (p.monitored_pods !== undefined) setMonitoredPodsState(p.monitored_pods);
         if (p.ai_response) setAiResponse(p.ai_response);
     }, []);
 
     const fetchIncidents = useCallback(async () => {
         try {
-            const r = await fetch(url("/api/v1/telemetry/incidents?limit=12"));
+            const r = await fetch(url("/api/v1/telemetry/incidents?limit=25"));
             if (!r.ok) return;
             const d = await r.json();
             setIncidents({ items: d.incidents || [], backend: d.backend || "memory" });
@@ -76,6 +86,7 @@ export function useTelemetry() {
             const st = await r.json();
             setStatus(st);
             setAiFrom(st);
+            if (st.monitored_pods !== undefined) setMonitoredPodsState(st.monitored_pods);
             if (st.last_ai_response) setAiResponse(st.last_ai_response);
             const c = st.ai_completed_count ?? 0;
             if (c !== lastCompleted.current) { lastCompleted.current = c; fetchIncidents(); }
@@ -103,21 +114,130 @@ export function useTelemetry() {
         es.onerror = () => setConn("reconnecting");
     }, [base, url, ingest, refresh]);
 
-    useEffect(() => { connect(); return () => esRef.current?.close(); }, []); // eslint-disable-line
+    useEffect(() => { connect(); fetchIncidents(); return () => esRef.current?.close(); }, []); // eslint-disable-line
     useEffect(() => { const id = setInterval(refresh, 6000); return () => clearInterval(id); }, [refresh]);
 
-    const resume = async () => { await fetch(url("/api/v1/telemetry/resume"), { method: "POST" }); refresh(); };
+    const resume = async () => {
+        try {
+            const r = await fetch(url("/api/v1/telemetry/resume"), { method: "POST" });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            pushNotice("ok", "Monitor lock released — watching all pods");
+            await refresh();
+        } catch (e) {
+            pushNotice("crit", `Failed to unlock monitor: ${e.message}`);
+        }
+    };
+
+    const assignIncident = async (incidentId, assignedTo, notes = "") => {
+        const r = await fetch(url(`/api/v1/telemetry/incidents/${encodeURIComponent(incidentId)}/assign`), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ assigned_to: assignedTo, notes }),
+        });
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        pushNotice("ok", `Assigned ${incidentId} to ${assignedTo}`);
+        await Promise.all([fetchIncidents(), refresh()]);
+    };
+
+    const updateIncidentOutcome = async (incidentId, outcome, notes = "", actionTaken = "") => {
+        const r = await fetch(url(`/api/v1/telemetry/incidents/${encodeURIComponent(incidentId)}/outcome`), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ outcome, action_taken: actionTaken, notes }),
+        });
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        pushNotice("ok", `Updated ${incidentId} -> ${outcome}`);
+        await Promise.all([fetchIncidents(), refresh()]);
+    };
+
+    const resolveAndResume = async (incidentId) => {
+        try {
+            if (incidentId) {
+                await updateIncidentOutcome(incidentId, "escalated_resolved", "Resolved and unlocked from dashboard");
+            }
+            await resume();
+        } catch (e) {
+            pushNotice("crit", `Resolve & resume failed: ${e.message}`);
+        }
+    };
+
+    const escalateIncident = async (incidentId, channel = "", notes = "") => {
+        const r = await fetch(url(`/api/v1/telemetry/incidents/${encodeURIComponent(incidentId)}/escalate`), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ channel, notes }),
+        });
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        const d = await r.json();
+        const detail = d.slack?.detail || "Escalated";
+        pushNotice(d.slack?.sent ? "ok" : "warn", `${incidentId}: ${detail}`);
+        await Promise.all([fetchIncidents(), refresh()]);
+    };
+
+    const saveRunbook = async (rbPayload) => {
+        const r = await fetch(url("/api/v1/telemetry/runbooks"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(rbPayload),
+        });
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        const d = await r.json();
+        pushNotice("ok", `Saved ${d.filename} (${d.runbook_id})`);
+        await Promise.all([fetchIncidents(), refresh()]);
+        return d;
+    };
+
+    const setMonitoredPods = async (podsOrNull) => {
+        setMonitoredPodsState(podsOrNull);
+        try {
+            const r = await fetch(url("/api/v1/telemetry/monitored-pods"), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ pods: podsOrNull }),
+            });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            const d = await r.json();
+            setMonitoredPodsState(d.monitored_pods);
+            pushNotice("ok", d.monitored_pods === null ? "Monitoring all pods in background" : `Monitoring ${d.monitored_pods.length} selected pod(s)`);
+            await refresh();
+        } catch (e) {
+            pushNotice("crit", `Monitor filter failed: ${e.message}`);
+        }
+    };
+
     const scanNow = async () => {
         setScanning(true);
         try {
             const r = await fetch(url("/api/v1/telemetry/monitor?stateless=true"), { method: "POST" });
-            if (r.ok) { const d = await r.json(); if (d.telemetry) ingest(d); if (d.ai_response) setAiResponse(d.ai_response); }
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            const d = await r.json();
+            if (d.telemetry) ingest(d);
+            if (d.ai_response) setAiResponse(d.ai_response);
             await refresh();
-        } finally { setScanning(false); }
+            pushNotice("ok", "Live scan complete");
+        } catch (e) {
+            pushNotice("crit", `Scan failed: ${e.message}`);
+        } finally {
+            setScanning(false);
+        }
     };
 
     return {
         base, setBase, conn, lastEventAt, payload, tel: payload?.telemetry || {}, podWatchers: payload?.pod_watchers || [],
-        status, ai, aiResponse, incidents, history, scanning, connect, refresh, fetchIncidents, resume, scanNow
+        status, ai, aiResponse, incidents, history, scanning, notice, setNotice, monitoredPods,
+        connect, refresh, fetchIncidents, resume, resolveAndResume, assignIncident, updateIncidentOutcome,
+        escalateIncident, saveRunbook, setMonitoredPods, scanNow
     };
 }

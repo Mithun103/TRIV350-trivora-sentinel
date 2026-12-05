@@ -13,7 +13,6 @@ export default function InfraPanel({ tel, history }) {
 
   return (
     <Panel
-      index="02"
       title="Cluster infrastructure"
       status={panelStatus}
       right={
@@ -42,7 +41,7 @@ export default function InfraPanel({ tel, history }) {
           <ChartCard
             label="Memory total"
             data={history.mem}
-            color="var(--color-ink-2)"
+            color="var(--color-cool)"
             unit="Mi"
             na={msg}
             foot="30-poll window"

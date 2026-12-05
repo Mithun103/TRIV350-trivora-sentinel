@@ -24,21 +24,23 @@
   --color-accent-soft: #241307;
   --color-focus: #fb923c;
 
-  /* Status Only (Green / Amber / Red) */
-  --color-status-ok: #22c55e;
-  --color-status-ok-soft: #092213;
+  /* Status & Telemetry (Cool Blue / Emerald / Amber / Coral Red) */
+  --color-cool: #7bb2f0;
+  --color-cool-soft: #131c28;
+  --color-status-ok: #34d399;
+  --color-status-ok-soft: #072219;
   --color-status-warn: #f59e0b;
-  --color-status-warn-soft: #251904;
-  --color-status-crit: #ef4444;
-  --color-status-crit-soft: #280a0a;
+  --color-status-warn-soft: #241804;
+  --color-status-crit: #f87171;
+  --color-status-crit-soft: #280c0c;
 
   /* Aliases for shared utilities */
-  --color-ok: #22c55e;
-  --color-ok-soft: #092213;
+  --color-ok: #34d399;
+  --color-ok-soft: #072219;
   --color-warn: #f59e0b;
-  --color-warn-soft: #251904;
-  --color-bad: #ef4444;
-  --color-bad-soft: #280a0a;
+  --color-warn-soft: #241804;
+  --color-bad: #f87171;
+  --color-bad-soft: #280c0c;
 
   /* Typography */
   --font-display: "Martian Mono", ui-monospace, monospace;

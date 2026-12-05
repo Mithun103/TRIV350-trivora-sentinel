@@ -99,7 +99,6 @@ export default function AppPanel({ tel, history }) {
 
   return (
     <Panel
-      index="03"
       title="Application runtime"
       status={panelStatus}
       right={
@@ -113,7 +112,7 @@ export default function AppPanel({ tel, history }) {
           <ChartCard
             label="App throughput"
             data={history.rps}
-            color="var(--color-ink-2)"
+            color="var(--color-cool)"
             unit="req/s"
             na={na}
             foot="Requests per second"

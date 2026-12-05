@@ -58,9 +58,10 @@ export default function LogsPanel({ tel, podFilter, setPodFilter }) {
 
   return (
     <Panel
-      index="04"
       title="Stream console"
       status={panelStatus}
+      framed
+      accentTicks
       right={
         <div className="flex flex-wrap items-center gap-2">
           <SelectField
