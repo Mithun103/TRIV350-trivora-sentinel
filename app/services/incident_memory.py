@@ -16,6 +16,7 @@ from pathlib import Path
 
 from pymongo import DESCENDING
 
+from app.ai.schemas import IncidentRecord
 from app.core.db import get_incidents_collection
 
 logger = logging.getLogger(__name__)
@@ -23,8 +24,8 @@ logger = logging.getLogger(__name__)
 _FALLBACK_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "incident_memory.json"
 _RECURRENCE_WINDOW_SECONDS = 1800  # 30 minutes
 _MAX_LOCAL_RECORDS = 200
-OPEN_OUTCOMES = {"pending", "assigned", "mitigated"}
-VALID_OUTCOMES = {"pending", "assigned", "resolved", "mitigated", "recurred", "failed", "escalated_resolved"}
+OPEN_OUTCOMES = {"pending", "assigned", "mitigated", "escalated"}
+VALID_OUTCOMES = {"pending", "assigned", "resolved", "mitigated", "recurred", "failed", "escalated", "escalated_resolved"}
 
 _mem_lock = threading.Lock()
 
@@ -92,37 +93,40 @@ def record_incident(
     pod_name = pods[0].get("name", "unknown") if pods else "unknown"
     rules = [str(t.get("rule", "")) for t in watcher_result.get("triggers", []) if t.get("rule")]
 
-    doc = {
-        "incident_id": incident_id,
-        "created_at": _now_iso(),
-        "updated_at": _now_iso(),
-        "cluster": snapshot.get("cluster", ""),
-        "namespace": snapshot.get("namespace", "default"),
-        "pod": pod_name,
-        "deployment": _infer_deployment(pod_name),
-        "fingerprint": watcher_result.get("fingerprint", ""),
-        "alert_type": watcher_result.get("alert_type", "incident"),
-        "severity": watcher_result.get("severity", "warning"),
-        "predicted_branch": watcher_result.get("predicted_branch", ""),
-        "rules": rules,
-        "runbook_used": ai_result.get("runbook_used", ""),
-        "root_cause": ai_result.get("root_cause", ""),
-        "diagnosis": ai_result.get("diagnosis", ""),
-        "decision": ai_result.get("decision", "assign_to_human"),
-        "recommended_actions": ai_result.get("recommended_actions", []),
-        "recovery_status": str(ai_result.get("recovery_status") or ""),
-        "iterations_used": int(ai_result.get("iterations_used") or 1),
-        "outcome": (
-            str(ai_result.get("outcome"))
-            if ai_result.get("outcome") in VALID_OUTCOMES
-            else "pending"
+    outcome = (
+        str(ai_result.get("outcome"))
+        if ai_result.get("outcome") in VALID_OUTCOMES
+        else "pending"
+    )
+    now = _now_iso()
+    doc = IncidentRecord(
+        incident_id=incident_id,
+        created_at=now,
+        updated_at=now,
+        cluster=snapshot.get("cluster", ""),
+        namespace=snapshot.get("namespace", "default"),
+        pod=pod_name,
+        deployment=_infer_deployment(pod_name),
+        fingerprint=watcher_result.get("fingerprint", ""),
+        alert_type=watcher_result.get("alert_type", "incident"),
+        severity=watcher_result.get("severity", "warning"),
+        predicted_branch=watcher_result.get("predicted_branch", ""),
+        rules=rules,
+        runbook_used=ai_result.get("runbook_used", ""),
+        root_cause=ai_result.get("root_cause", ""),
+        diagnosis=ai_result.get("diagnosis", ""),
+        decision=ai_result.get("decision", "assign_to_human"),
+        recommended_actions=ai_result.get("recommended_actions", []),
+        recovery_status=str(ai_result.get("recovery_status") or ""),
+        iterations_used=int(ai_result.get("iterations_used") or 1),
+        outcome=outcome,
+        action_taken=str(ai_result.get("action_taken") or ""),
+        resolved_at=now if outcome in {"resolved", "escalated_resolved"} else "",
+        resolved_by=(
+            "ai" if outcome == "resolved"
+            else ("human" if outcome == "escalated_resolved" else ("escalated" if ai_result.get("decision") == "assign_to_human" else ""))
         ),
-        "assigned_to": "",
-        "assigned_at": "",
-        "assignment_notes": "",
-        "action_taken": str(ai_result.get("action_taken") or ""),
-        "outcome_notes": "",
-    }
+    ).model_dump()
 
     with _mem_lock:
         col = _get_mongo_collection()
@@ -152,6 +156,7 @@ def update_incident_outcome(
     outcome: str,
     action_taken: str = "",
     notes: str = "",
+    resolved_by: str = "",
 ) -> dict | None:
     """Record the real-world outcome of a past incident."""
     if outcome not in VALID_OUTCOMES:
@@ -161,6 +166,38 @@ def update_incident_outcome(
     updates: dict = {"outcome": outcome, "updated_at": now}
     if action_taken:
         updates["action_taken"] = action_taken
+    if notes:
+        updates["outcome_notes"] = notes
+    if outcome in {"resolved", "escalated_resolved"}:
+        updates["resolved_at"] = now
+        updates["resolved_by"] = resolved_by or ("ai" if outcome == "resolved" else "human")
+    elif resolved_by == "escalated":
+        updates["resolved_by"] = "escalated"
+
+    with _mem_lock:
+        col = _get_mongo_collection()
+        if col is not None:
+            col.update_one({"incident_id": incident_id}, {"$set": updates})
+            return col.find_one({"incident_id": incident_id}, {"_id": 0})
+        return _apply_local_update(incident_id, lambda rec: rec.update(updates))
+
+
+def escalate_incident(
+    incident_id: str,
+    *,
+    channel: str = "",
+    notes: str = "",
+) -> dict | None:
+    """Mark an incident as escalated to a Slack channel."""
+    now = _now_iso()
+    target = str(channel or "").strip() or "#incidents"
+    updates: dict = {
+        "outcome": "escalated",
+        "resolved_by": "escalated",
+        "assigned_to": target,
+        "assigned_at": now,
+        "updated_at": now,
+    }
     if notes:
         updates["outcome_notes"] = notes
 
@@ -374,6 +411,13 @@ def query_incident_memory(
             rec for rec in all_recent
             if str(rec.get("cluster") or "") not in {"", "REPLACE_ME", "test-cluster", "c"}
         ]
+    now_dt = datetime.now(timezone.utc)
+    all_recent = [
+        rec for rec in all_recent
+        if rec.get("outcome") == "resolved"
+        and (rec_dt := _parse_iso(rec.get("created_at"))) is not None
+        and (now_dt - rec_dt).total_seconds() >= _RECURRENCE_WINDOW_SECONDS
+    ]
     if not all_recent:
         return {
             "backend": backend,

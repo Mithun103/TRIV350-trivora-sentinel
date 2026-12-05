@@ -55,9 +55,19 @@ def create_app() -> FastAPI:
     )
     application.include_router(api_router)
 
-    @application.get("/", include_in_schema=False)
-    async def serve_dashboard():
-        return FileResponse(Path(__file__).resolve().parent.parent / "dashboard.html")
+    from fastapi.staticfiles import StaticFiles
+
+    client_dist = Path(__file__).resolve().parent.parent / "client" / "dist"
+    if client_dist.exists():
+        @application.get("/dashboard", include_in_schema=False)
+        async def serve_spa_dashboard():
+            return FileResponse(client_dist / "index.html")
+
+        application.mount("/", StaticFiles(directory=client_dist, html=True), name="client")
+    else:
+        @application.get("/", include_in_schema=False)
+        async def serve_dashboard():
+            return FileResponse(Path(__file__).resolve().parent.parent / "dashboard.html")
 
     return application
 

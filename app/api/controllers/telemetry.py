@@ -15,16 +15,19 @@ from pydantic import BaseModel
 import app.config as cfg
 from app.ai import analyze_with_ai
 from app.services.eks_service import collect
-from app.services.incident_memory import assign_incident, list_incidents, update_incident_outcome
+from app.services.incident_memory import assign_incident, escalate_incident, list_incidents, update_incident_outcome
 from app.services.monitor_worker import (
     get_latest_payload,
     get_monitor_status,
+    get_monitored_pods,
     is_running as is_monitor_running,
     is_shutting_down as is_monitor_shutting_down,
     resume_monitoring,
+    set_monitored_pods,
     sync_incident_state,
     wait_for_next_cycle,
 )
+from app.services.slack_notifier import send_slack_escalation
 from app.watcher import should_wake
 
 logger = logging.getLogger(__name__)
@@ -230,3 +233,107 @@ async def set_incident_outcome(
         action_taken=body.action_taken,
         notes=body.notes,
     )
+
+
+class EscalateRequest(BaseModel):
+    channel: str = ""
+    notes: str = ""
+
+
+@router.post("/incidents/{incident_id}/escalate", summary="Escalate an incident to a Slack channel")
+async def escalate_incident_to_slack(
+    incident_id: str,
+    body: EscalateRequest,
+) -> JSONResponse:
+    """Mark incident as escalated and deliver alert to Slack channel/webhook."""
+    updated = await asyncio.to_thread(
+        escalate_incident,
+        incident_id,
+        channel=body.channel,
+        notes=body.notes,
+    )
+    if updated is None:
+        raise HTTPException(status_code=404, detail=f"Incident {incident_id!r} not found")
+    sync_incident_state(updated)
+    slack_res = await asyncio.to_thread(
+        send_slack_escalation,
+        updated,
+        channel=body.channel or None,
+        notes=body.notes,
+    )
+    return JSONResponse({"incident": updated, "slack": slack_res})
+
+
+class MonitoredPodsRequest(BaseModel):
+    pods: list[str] | None = None
+
+
+@router.get("/monitored-pods", summary="Get selected pods monitored in background")
+async def read_monitored_pods() -> JSONResponse:
+    return JSONResponse({"monitored_pods": get_monitored_pods()})
+
+
+@router.post("/monitored-pods", summary="Set pods monitored in background (null = all)")
+async def update_monitored_pods(body: MonitoredPodsRequest) -> JSONResponse:
+    updated = set_monitored_pods(body.pods)
+    return JSONResponse({"monitored_pods": updated})
+
+
+class RunbookCreateRequest(BaseModel):
+    incident_id: str = ""
+    title: str
+    triggers: list[str] = []
+    keywords: list[str] = []
+    auto_actions: list[str] = []
+    content: str
+    mark_resolved: bool = True
+
+
+@router.post("/runbooks", summary="Save a new Markdown runbook from an escalated incident")
+async def create_runbook_md(body: RunbookCreateRequest) -> JSONResponse:
+    import re
+    from pathlib import Path
+    import yaml
+
+    title = body.title.strip()
+    content = body.content.strip()
+    if not title or not content:
+        raise HTTPException(status_code=400, detail="title and content are required")
+
+    rb_dir = Path(__file__).resolve().parent.parent.parent / "data" / "runbooks"
+    rb_dir.mkdir(parents=True, exist_ok=True)
+    max_num = 11
+    for p in rb_dir.glob("RB-*.md"):
+        m = re.match(r"^RB-(\d+)", p.name, re.IGNORECASE)
+        if m:
+            max_num = max(max_num, int(m.group(1)))
+    rb_id = f"RB-{max_num + 1:03d}"
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:48] or "custom-runbook"
+    filename = f"{rb_id}-{slug}.md"
+
+    frontmatter = {
+        "id": rb_id,
+        "title": title,
+        "alert_types": ["incident", "precaution"],
+        "branches": ["app_degraded", "container_crash", "resource_pressure"],
+        "triggers": [t.strip() for t in body.triggers if t.strip()] or ["log_error_burst"],
+        "keywords": [k.strip().lower() for k in body.keywords if k.strip()],
+        "auto_actions": [a.strip() for a in body.auto_actions if a.strip()] or ["kubectl_command"],
+        "escalate_when": ["Cause persists after applying documented remediation"],
+    }
+    md_text = f"---\n{yaml.safe_dump(frontmatter, sort_keys=False).strip()}\n---\n\n# {rb_id}: {title}\n\n{content}\n"
+    (rb_dir / filename).write_text(md_text, encoding="utf-8")
+
+    updated_inc = None
+    if body.incident_id and body.mark_resolved:
+        updated_inc = await asyncio.to_thread(
+            update_incident_outcome,
+            body.incident_id,
+            outcome="escalated_resolved",
+            notes=f"Runbook {rb_id} ({filename}) documented and saved",
+            resolved_by="human",
+        )
+        if updated_inc:
+            sync_incident_state(updated_inc)
+
+    return JSONResponse({"runbook_id": rb_id, "filename": filename, "incident": updated_inc})
