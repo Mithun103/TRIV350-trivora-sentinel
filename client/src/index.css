@@ -1,0 +1,126 @@
+/* Hallmark · theme: Sentinel Instrument (pure black + orange accent + status red/amber/green) · scope: app · v2.0.0
+ * Hallmark · waive 64 · Martian Mono across UI and telemetry · SRE instrument console material
+ * Hallmark · answered F16 · ::selection, caret-color, and scrollbar-color themed in base.css */
+
+@import "tailwindcss";
+
+@theme {
+  /* Surfaces (pure black instrument stack) */
+  --color-paper: #070708;
+  --color-paper-2: #0d0d10;
+  --color-paper-3: #040405;
+
+  /* Ink & Rules */
+  --color-ink: #f3f1ed;
+  --color-ink-2: #c9c5bd;
+  --color-muted: #8e8a82;
+  --color-rule: #262523;
+  --color-rule-2: #3d3a36;
+
+  /* Single Accent (Signal Orange) */
+  --color-accent: #f97316;
+  --color-accent-hi: #fb923c;
+  --color-accent-ink: #090705;
+  --color-accent-soft: #241307;
+  --color-focus: #fb923c;
+
+  /* Status Only (Green / Amber / Red) */
+  --color-status-ok: #22c55e;
+  --color-status-ok-soft: #092213;
+  --color-status-warn: #f59e0b;
+  --color-status-warn-soft: #251904;
+  --color-status-crit: #ef4444;
+  --color-status-crit-soft: #280a0a;
+
+  /* Aliases for shared utilities */
+  --color-ok: #22c55e;
+  --color-ok-soft: #092213;
+  --color-warn: #f59e0b;
+  --color-warn-soft: #251904;
+  --color-bad: #ef4444;
+  --color-bad-soft: #280a0a;
+
+  /* Typography */
+  --font-display: "Martian Mono", ui-monospace, monospace;
+  --font-body: "Martian Mono", ui-monospace, monospace;
+  --font-outlier: "Martian Mono", ui-monospace, monospace;
+
+  /* Radii (hard geometric instrument edges, 2px max on tags/fields) */
+  --radius-panel: 0px;
+  --radius-card: 0px;
+  --radius-pill: 0px;
+  --radius-chip: 2px;
+  --radius-field: 2px;
+
+  /* 4px Spacing Grid */
+  --spacing: 0.25rem;
+}
+
+:root {
+  /* Retained for Landing page compatibility */
+  --color-cool: #7bb2f0;
+  --color-cool-soft: #131c28;
+
+  --rule-hair: 1px;
+  --tick: 10px;
+  --tracking-display: -0.025em;
+  --display-weight: 500;
+  --stretch-display: 112.5%;
+  --stretch-body: 87.5%;
+
+  /* Named spacing tokens on 4px grid */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* Canvas & rhythm (used by Landing) */
+  --container: 1440px;
+  --gutter: 64px;
+  --gap-columns: 32px;
+  --section-gap-s: 112px;
+  --section-gap: 136px;
+  --section-gap-l: 168px;
+
+  /* Type scale */
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lead: 1.125rem;
+  --text-title: 1.375rem;
+  --text-section: clamp(2rem, 3vw, 2.75rem);
+  --text-display-s: clamp(2.25rem, 3.6vw, 3.125rem);
+  --text-display: clamp(2.4rem, 4.4vw, 3.75rem);
+
+  /* Motion (<200ms) */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 90ms;
+  --dur-short: 160ms;
+  --dur-long: 190ms;
+
+  /* Z layers */
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+}
+
+@media (max-width: 60rem) {
+  :root {
+    --gutter: 20px;
+    --section-gap-s: 64px;
+    --section-gap: 80px;
+    --section-gap-l: 96px;
+  }
+}
+
+@import "./styles/base.css" layer(base);
