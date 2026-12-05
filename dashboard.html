@@ -1,0 +1,2212 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SENTINEL — Kubernetes &amp; Autonomous SRE Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #090b0f;
+      --bg-surface: #0f1218;
+      --bg-elevated: #151922;
+      --bg-inset: #0b0d12;
+      --border: #212733;
+      --border-strong: #2e3748;
+      --ink-primary: #eef1f6;
+      --ink-secondary: #95a1b3;
+      --ink-muted: #5f6b7d;
+
+      --sig-ok: #10b981;
+      --sig-ok-bg: rgba(16, 185, 129, 0.12);
+      --sig-ok-bd: rgba(16, 185, 129, 0.34);
+
+      --sig-warn: #f59e0b;
+      --sig-warn-bg: rgba(245, 158, 11, 0.12);
+      --sig-warn-bd: rgba(245, 158, 11, 0.36);
+
+      --sig-crit: #ef4444;
+      --sig-crit-bg: rgba(239, 68, 68, 0.12);
+      --sig-crit-bd: rgba(239, 68, 68, 0.38);
+
+      --sig-info: #22d3ee;
+      --sig-info-bg: rgba(34, 211, 238, 0.10);
+      --sig-info-bd: rgba(34, 211, 238, 0.32);
+
+      --sig-accent: #e2e8f0;
+      --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      --radius: 6px;
+      --radius-sm: 4px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    .mono,
+    .num {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── Scrollbars ────────────────────────────────────────────────────────── */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--ink-muted);
+    }
+
+    /* ── Top Utility Rail ──────────────────────────────────────────────────── */
+    .shell {
+      max-width: 1720px;
+      margin: 0 auto;
+      padding: 12px 16px 24px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 10px;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      color: var(--ink-primary);
+      padding-right: 14px;
+      border-right: 1px solid var(--border);
+    }
+
+    .brand-pip {
+      width: 8px;
+      height: 8px;
+      background: var(--sig-info);
+      border-radius: 1px;
+      display: inline-block;
+    }
+
+    .cluster-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+    }
+
+    .meta-sep {
+      color: var(--border-strong);
+    }
+
+    .ctrl-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .field {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      color: var(--ink-primary);
+      border-radius: var(--radius-sm);
+      padding: 5px 9px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .field:focus {
+      border-color: var(--sig-info);
+    }
+
+    .btn {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--ink-primary);
+      border-radius: var(--radius-sm);
+      padding: 5px 10px;
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      border-color: var(--ink-secondary);
+      background: #1c222e;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--ink-primary);
+      border-color: var(--ink-primary);
+      color: var(--bg-canvas);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #d8dee8;
+      border-color: #d8dee8;
+    }
+
+    .btn-sm {
+      padding: 3px 8px;
+      font-size: 11px;
+    }
+
+    .btn-toggle.active {
+      background: var(--sig-info-bg);
+      border-color: var(--sig-info-bd);
+      color: var(--sig-info);
+    }
+
+    /* ── Status Badges ─────────────────────────────────────────────────────── */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px;
+      border-radius: 3px;
+      border: 1px solid transparent;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .tag-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    .tag.live .tag-dot {
+      animation: beat 1.6s ease-in-out infinite;
+    }
+
+    @keyframes beat {
+      0%, 100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.3;
+      }
+    }
+
+    .st-ok {
+      color: var(--sig-ok);
+      background: var(--sig-ok-bg);
+      border-color: var(--sig-ok-bd);
+    }
+
+    .st-warn {
+      color: var(--sig-warn);
+      background: var(--sig-warn-bg);
+      border-color: var(--sig-warn-bd);
+    }
+
+    .st-crit {
+      color: var(--sig-crit);
+      background: var(--sig-crit-bg);
+      border-color: var(--sig-crit-bd);
+    }
+
+    .st-info {
+      color: var(--sig-info);
+      background: var(--sig-info-bg);
+      border-color: var(--sig-info-bd);
+    }
+
+    .st-muted {
+      color: var(--ink-secondary);
+      background: var(--bg-elevated);
+      border-color: var(--border);
+    }
+
+    /* ── Lock Banner ───────────────────────────────────────────────────────── */
+    .lock-strip {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 8px 14px;
+      background: var(--sig-warn-bg);
+      border: 1px solid var(--sig-warn-bd);
+      border-left: 3px solid var(--sig-warn);
+      border-radius: var(--radius);
+      margin-bottom: 10px;
+    }
+
+    .lock-strip.visible {
+      display: flex;
+    }
+
+    /* ── Telemetry Metric Strip (Dense Continuous Instrument Rail) ─────────── */
+    .strip {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+
+    .strip-cell {
+      padding: 9px 12px;
+      border-right: 1px solid var(--border);
+      min-width: 0;
+    }
+
+    .strip-cell:last-child {
+      border-right: none;
+    }
+
+    .strip-lbl {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+    }
+
+    .strip-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .strip-sub {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    @media (max-width: 1280px) {
+      .strip {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .strip-cell {
+        border-bottom: 1px solid var(--border);
+      }
+    }
+
+    @media (max-width: 680px) {
+      .strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .strip-cell {
+        border-bottom: 1px solid var(--border);
+      }
+    }
+
+    /* ── Asymmetric Operations Workspace ───────────────────────────────────── */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.32fr) minmax(400px, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    @media (max-width: 1160px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .panel-hd {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 13px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-primary);
+    }
+
+    .panel-body {
+      padding: 12px 13px;
+    }
+
+    /* ── Charts & Node Capacity ────────────────────────────────────────────── */
+    .charts-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 820px) {
+      .charts-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .chart-card {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+    }
+
+    .chart-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    .chart-lbl {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+
+    .chart-now {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+    .chart-svg-box {
+      height: 74px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .chart-svg-box svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .chart-na {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      text-align: center;
+    }
+
+    .chart-foot {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-muted);
+      margin-top: 4px;
+    }
+
+    .nodes-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .node-box {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+    }
+
+    .bar-track {
+      height: 5px;
+      background: var(--bg-elevated);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      transition: width 0.25s ease;
+    }
+
+    .app-metrics-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .cap-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .cap-card {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+    }
+
+    .cap-hd {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+      font-size: 10.5px;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .cap-val {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      margin-top: 3px;
+    }
+
+    .svc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .svc-card {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+    }
+
+    .svc-metrics-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+
+    .app-metric-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+
+    /* ── Pod & Watcher Matrix ──────────────────────────────────────────────── */
+    .pod-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 350px;
+      overflow-y: auto;
+    }
+
+    .pod-row {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .pod-row:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+
+    .pod-row.selected {
+      background: #141b26;
+      border-color: var(--sig-info-bd);
+    }
+
+    .pod-row.sev-ok {
+      border-left-color: var(--sig-ok);
+    }
+
+    .pod-row.sev-warn {
+      border-left-color: var(--sig-warn);
+    }
+
+    .pod-row.sev-crit {
+      border-left-color: var(--sig-crit);
+    }
+
+    .pod-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pod-title {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .pod-stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) 105px 105px;
+      gap: 8px;
+      align-items: center;
+      margin-top: 7px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    @media (max-width: 780px) {
+      .pod-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .pod-stat-lbl {
+      display: block;
+      font-family: var(--font-sans);
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+    }
+
+    .pod-triggers {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+
+    .pod-live-tail {
+      margin-top: 7px;
+      padding: 6px 8px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      line-height: 1.45;
+      max-height: 92px;
+      overflow-y: auto;
+    }
+
+    .pod-tail-line {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ── Logs & Events Console ─────────────────────────────────────────────── */
+    .log-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .console {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.5;
+      height: 310px;
+      overflow-y: auto;
+      word-break: break-word;
+    }
+
+    .log-line {
+      padding: 2px 6px;
+      border-left: 2px solid transparent;
+      display: flex;
+      gap: 8px;
+      align-items: baseline;
+    }
+
+    .log-line:hover {
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .log-line.lvl-err {
+      border-left-color: var(--sig-crit);
+      background: rgba(239, 68, 68, 0.06);
+      color: #fca5a5;
+    }
+
+    .log-line.lvl-warn {
+      border-left-color: var(--sig-warn);
+      background: rgba(245, 158, 11, 0.05);
+      color: #fcd34d;
+    }
+
+    .log-line.lvl-info {
+      color: var(--ink-secondary);
+    }
+
+    .log-pod {
+      color: var(--sig-info);
+      flex-shrink: 0;
+      font-weight: 600;
+    }
+
+    /* ── Autonomous LangGraph SRE Engine Panel (Right Column) ──────────────── */
+    .phase-rail {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+
+    .phase-step {
+      padding: 5px 6px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      color: var(--ink-muted);
+    }
+
+    .phase-step.active {
+      color: var(--sig-warn);
+      background: var(--sig-warn-bg);
+      border-color: var(--sig-warn-bd);
+    }
+
+    .phase-step.passed {
+      color: var(--sig-ok);
+      background: var(--sig-ok-bg);
+      border-color: var(--sig-ok-bd);
+    }
+
+    .phase-step.failed {
+      color: var(--sig-crit);
+      background: var(--sig-crit-bg);
+      border-color: var(--sig-crit-bd);
+    }
+
+    .subbox {
+      background: var(--bg-inset);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      margin-bottom: 10px;
+    }
+
+    .subbox:last-child {
+      margin-bottom: 0;
+    }
+
+    .sub-lbl {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      margin-bottom: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .think-stream {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-primary);
+      white-space: pre-wrap;
+      max-height: 110px;
+      overflow-y: auto;
+      line-height: 1.5;
+    }
+
+    .step-timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 220px;
+      overflow-y: auto;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .step-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 5px 7px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      font-size: 11px;
+    }
+
+    .hyp-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      font-size: 11.5px;
+    }
+
+    .hyp-row:last-child {
+      border-bottom: none;
+    }
+
+    .hyp-bar {
+      width: 56px;
+      height: 5px;
+      background: var(--bg-elevated);
+      border-radius: 2px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .inspect-chip {
+      display: inline-block;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 3px;
+      padding: 3px 7px;
+      margin: 2px 4px 2px 0;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--sig-info);
+      cursor: pointer;
+    }
+
+    .inspect-chip:hover {
+      border-color: var(--sig-info);
+    }
+
+    .inspect-preview {
+      margin-top: 6px;
+      padding: 6px 8px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--ink-secondary);
+      white-space: pre-wrap;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    .action-item {
+      padding: 7px 9px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      margin-top: 6px;
+    }
+
+    .action-item:first-child {
+      margin-top: 0;
+    }
+
+    /* ── Recorded Incidents Drawer ─────────────────────────────────────────── */
+    .inc-table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    th {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      font-weight: 600;
+      background: var(--bg-inset);
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .empty-msg {
+      color: var(--ink-muted);
+      text-align: center;
+      padding: 18px 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="shell">
+    <!-- Top Command Rail -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-mark"><span class="brand-pip"></span>SENTINEL</div>
+        <div class="cluster-meta" id="clusterMeta">Connecting to telemetry stream...</div>
+      </div>
+      <div class="ctrl-bar">
+        <span class="tag st-warn" id="sseBadge"><span class="tag-dot"></span>Connecting</span>
+        <span class="mono" id="heartbeatAge" style="font-size:10.5px;color:var(--ink-muted);min-width:52px;">—</span>
+        <input class="field" id="apiBaseInput" style="width:205px;" title="SENTINEL Backend URL" aria-label="Backend URL" />
+        <button class="btn btn-primary" id="reconnectBtn">Connect</button>
+        <button class="btn" id="scanNowBtn" title="Trigger immediate stateless SRE scan">Scan Now</button>
+        <button class="btn" id="refreshBtn" title="Refresh monitor status and incidents">Refresh</button>
+      </div>
+    </header>
+
+    <!-- Single-Incident Lock Banner -->
+    <div class="lock-strip" id="lockBanner">
+      <div>
+        <span class="tag st-warn" style="margin-right:8px;">MONITOR PAUSED</span>
+        <span id="lockDetail" class="mono" style="font-size:11.5px;color:var(--ink-primary);">—</span>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-sm" id="resolveLockedBtn">Resolve &amp; Resume</button>
+        <button class="btn btn-sm btn-primary" id="unlockResumeBtn">Unlock Now</button>
+      </div>
+    </div>
+
+    <!-- Unified Telemetry Instrument Strip -->
+    <section class="strip" aria-label="Cluster summary counters">
+      <div class="strip-cell">
+        <div class="strip-lbl">Polls</div>
+        <div class="strip-val" id="kPolls">0</div>
+        <div class="strip-sub" id="kChecked">—</div>
+      </div>
+      <div class="strip-cell">
+        <div class="strip-lbl">Workloads Ready</div>
+        <div class="strip-val" id="kPods">0</div>
+        <div class="strip-sub" id="kReadyPods">— ready</div>
+      </div>
+      <div class="strip-cell">
+        <div class="strip-lbl">HTTP Probe</div>
+        <div class="strip-val" id="kProbe">—</div>
+        <div class="strip-sub" id="kProbeCode">no endpoint</div>
+      </div>
+      <div class="strip-cell">
+        <div class="strip-lbl">Compute (CPU / Mem)</div>
+        <div class="strip-val" id="kResNow">—</div>
+        <div class="strip-sub" id="kResSub">waiting for metrics</div>
+      </div>
+      <div class="strip-cell">
+        <div class="strip-lbl">App Traffic / 5xx</div>
+        <div class="strip-val" id="kAppTraffic">—</div>
+        <div class="strip-sub" id="kAppSub">no /metrics scraped</div>
+      </div>
+      <div class="strip-cell">
+        <div class="strip-lbl">AI Worker</div>
+        <div class="strip-val" id="kQueue">0 queued</div>
+        <div class="strip-sub" id="kAiBusy">idle</div>
+      </div>
+      <div class="strip-cell">
+        <div class="strip-lbl">Diagnoses / Open</div>
+        <div class="strip-val" id="kCompleted">0 / 0</div>
+        <div class="strip-sub" id="kSkipped">0 skipped • No errors</div>
+      </div>
+    </section>
+
+    <!-- Asymmetric SRE Workspace -->
+    <main class="workspace">
+      <!-- LEFT COLUMN: Cluster Telemetry, Workloads, Live Logs -->
+      <div class="col">
+        <!-- SECTION 1: Infrastructure, Compute & Node Capacity -->
+        <section class="panel">
+          <div class="panel-hd">
+            <span class="panel-title">Infrastructure &amp; Compute (Cluster / Nodes)</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="tag st-muted" id="metricsSourceBadge">source: pending</span>
+              <span class="mono" id="nodeSummary" style="font-size:11px;color:var(--ink-secondary);">Waiting for telemetry...</span>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="charts-3">
+              <div class="chart-card">
+                <div class="chart-top">
+                  <span class="chart-lbl">CPU Total</span>
+                  <span class="chart-now" id="cpuNow">—</span>
+                </div>
+                <div class="chart-svg-box" id="cpuChartWrap"><svg id="cpuChart" viewBox="0 0 320 74"></svg></div>
+                <div class="chart-foot"><span>30-poll window</span><span id="cpuPeak">peak: —</span></div>
+              </div>
+              <div class="chart-card">
+                <div class="chart-top">
+                  <span class="chart-lbl">Memory Total</span>
+                  <span class="chart-now" id="memNow">—</span>
+                </div>
+                <div class="chart-svg-box" id="memChartWrap"><svg id="memChart" viewBox="0 0 320 74"></svg></div>
+                <div class="chart-foot"><span>30-poll window</span><span id="memPeak">peak: —</span></div>
+              </div>
+              <div class="chart-card">
+                <div class="chart-top">
+                  <span class="chart-lbl">Probe Latency</span>
+                  <span class="chart-now" id="latNow">—</span>
+                </div>
+                <div class="chart-svg-box" id="latChartWrap"><svg id="latChart" viewBox="0 0 320 74"></svg></div>
+                <div class="chart-foot"><span>30-poll window</span><span id="latPeak">peak: —</span></div>
+              </div>
+            </div>
+            <div class="nodes-row" id="nodeGrid"></div>
+          </div>
+        </section>
+
+        <!-- SECTION 2: Segregated Application & Prometheus Golden Signals -->
+        <section class="panel">
+          <div class="panel-hd">
+            <span class="panel-title">Application &amp; Runtime Metrics (Per-Pod /metrics)</span>
+            <span class="tag st-muted" id="promSourcesBadge">waiting for pod /metrics</span>
+          </div>
+          <div class="panel-body">
+            <div class="charts-3">
+              <div class="chart-card">
+                <div class="chart-top">
+                  <span class="chart-lbl">App Throughput</span>
+                  <span class="chart-now" id="rpsNow">—</span>
+                </div>
+                <div class="chart-svg-box" id="rpsChartWrap"><svg id="rpsChart" viewBox="0 0 320 74"></svg></div>
+                <div class="chart-foot"><span>requests / sec</span><span id="rpsPeak">peak: —</span></div>
+              </div>
+              <div class="chart-card">
+                <div class="chart-top">
+                  <span class="chart-lbl">HTTP 5xx Error %</span>
+                  <span class="chart-now" id="errPctNow">—</span>
+                </div>
+                <div class="chart-svg-box" id="errPctChartWrap"><svg id="errPctChart" viewBox="0 0 320 74"></svg></div>
+                <div class="chart-foot"><span id="httpCountsMeta">2xx: 0 • 5xx: 0</span><span id="errPctPeak">peak: —</span></div>
+              </div>
+              <div class="chart-card">
+                <div class="chart-top">
+                  <span class="chart-lbl">App Avg Latency</span>
+                  <span class="chart-now" id="appLatNow">—</span>
+                </div>
+                <div class="chart-svg-box" id="appLatChartWrap"><svg id="appLatChart" viewBox="0 0 320 74"></svg></div>
+                <div class="chart-foot"><span>handler duration</span><span id="appLatPeak">peak: —</span></div>
+              </div>
+            </div>
+            <div class="cap-grid" id="appCapacityGrid"></div>
+            <div class="svc-grid" id="appServiceGrid" style="display:none;"></div>
+            <div class="app-metrics-strip" id="appMetricsStrip" style="display:none;"></div>
+          </div>
+        </section>
+
+        <!-- SECTION 3: Per-Pod Live Metrics & Isolated Pod Streams -->
+        <section class="panel">
+          <div class="panel-hd">
+            <span class="panel-title">Each Pod Live Metrics &amp; Stream</span>
+            <span class="mono" id="lastPollTime" style="font-size:11px;color:var(--ink-secondary);">—</span>
+          </div>
+          <div class="panel-body">
+            <div class="pod-stack" id="podList" style="max-height:540px;">
+              <div class="empty-msg">Waiting for live pod status...</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Chronological Live Logs & K8s Warning Events -->
+        <section class="panel">
+          <div class="panel-hd">
+            <span class="panel-title">Live Stream Console</span>
+            <div class="log-controls">
+              <select class="field" id="logPodFilter" aria-label="Filter by pod" style="padding:3px 7px;">
+                <option value="">All pods</option>
+              </select>
+              <input class="field" id="logSearchInput" placeholder="Filter text..." style="width:130px;padding:3px 7px;" />
+              <button class="btn btn-sm btn-toggle" id="errOnlyBtn" title="Show only ERROR/FATAL/WARN lines">Errors Only</button>
+              <button class="btn btn-sm btn-toggle" id="pinScrollBtn" title="Pause auto-scroll when inspecting">Auto-Scroll: ON</button>
+              <button class="btn btn-sm btn-toggle active" data-tab="logs">Logs (<span id="logCount">0</span>)</button>
+              <button class="btn btn-sm btn-toggle" data-tab="events">Events (<span id="eventCount">0</span>)</button>
+            </div>
+          </div>
+          <div class="panel-body" style="padding:8px 10px;">
+            <div class="console" id="streamLogBox">
+              <div class="empty-msg">Connecting to live container stream...</div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN: Autonomous LangGraph SRE Engine -->
+      <div class="col">
+        <section class="panel">
+          <div class="panel-hd">
+            <span class="panel-title">Autonomous SRE Loop</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="tag st-muted" id="aiStreamPhase">idle</span>
+              <span class="tag st-info" id="aiDecisionBadge">idle</span>
+            </div>
+          </div>
+          <div class="panel-body">
+            <!-- Iteration Phase Rail -->
+            <div class="phase-rail" id="phaseRail">
+              <div class="phase-step" data-phase="observe">Observe</div>
+              <div class="phase-step" data-phase="think">Think</div>
+              <div class="phase-step" data-phase="act">Policy Act</div>
+              <div class="phase-step" data-phase="verify">Verify</div>
+              <div class="phase-step" data-phase="done">Close</div>
+            </div>
+
+            <!-- Queue Box -->
+            <div class="subbox">
+              <div class="sub-lbl">
+                <span>Active &amp; Queued Scopes</span>
+                <span class="mono" id="queueSummaryTxt" style="font-weight:500;">watching every 5s</span>
+              </div>
+              <div id="aiQueueList" class="mono" style="font-size:11px;color:var(--ink-secondary);">Queue empty</div>
+            </div>
+
+            <!-- Live Streaming Thinking & Steps -->
+            <div class="subbox">
+              <div class="sub-lbl">
+                <span>Live Thinking &amp; Ledger</span>
+                <span class="mono" id="budgetLine" style="color:var(--ink-secondary);">—</span>
+              </div>
+              <div id="hypLiveRow" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;"></div>
+              <div id="deltaLiveRow" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;"></div>
+              <div class="think-stream" id="aiLiveThinking">Idle — waiting for next trigger.</div>
+              <div class="step-timeline" id="aiStreamSteps" style="display:none;"></div>
+            </div>
+
+            <!-- Structured AI Diagnosis & Remediation Result -->
+            <div id="aiBox">
+              <div class="empty-msg">No AI diagnosis triggered yet — cluster is healthy.</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Bottom Optional Recorded Incidents Panel (rendered when /incidents returns items) -->
+    <section class="panel" id="incidentsPanel" style="margin-top:12px;display:none;">
+      <div class="panel-hd">
+        <span class="panel-title">Recorded Incident Ledger</span>
+        <span class="mono" id="incBackendMeta" style="font-size:11px;color:var(--ink-secondary);">—</span>
+      </div>
+      <div class="inc-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Incident</th>
+              <th>Workload</th>
+              <th>Branch</th>
+              <th>Root Cause</th>
+              <th>Outcome</th>
+              <th>Updated</th>
+            </tr>
+          </thead>
+          <tbody id="incidentsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const defaultBase = location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8000";
+    const apiBaseInput = document.getElementById("apiBaseInput");
+    apiBaseInput.value = localStorage.getItem("sentinel_api_base") || defaultBase;
+
+    const MAX_POINTS = 30;
+    const cpuSeries = [];
+    const memSeries = [];
+    const latSeries = [];
+    const rpsSeries = [];
+    const errPctSeries = [];
+    const appLatSeries = [];
+    const podHistory = {};
+
+    let sse = null;
+    let activeTab = "logs";
+    let errorsOnly = false;
+    let autoScroll = true;
+    let latestTelemetry = null;
+    let lastEventAtMs = 0;
+    let lastStreamSignature = "";
+    let lastAiSignature = "";
+    let lastPodNamesKey = "";
+    let selectedInspectIdx = -1;
+    let lastCompletedCount = -1;
+
+    function apiUrl(path) {
+      return apiBaseInput.value.replace(/\/+$/, "") + path;
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function parseCpuM(raw) {
+      if (!raw) return 0;
+      const s = String(raw).trim();
+      if (s.endsWith("n")) return parseFloat(s) / 1e6;
+      if (s.endsWith("u")) return parseFloat(s) / 1e3;
+      if (s.endsWith("m")) return parseFloat(s);
+      const n = parseFloat(s);
+      return Number.isFinite(n) ? n * 1000 : 0;
+    }
+
+    function parseMemMi(raw) {
+      if (!raw) return 0;
+      const s = String(raw).trim();
+      if (s.endsWith("Ki")) return parseFloat(s) / 1024;
+      if (s.endsWith("Mi")) return parseFloat(s);
+      if (s.endsWith("Gi")) return parseFloat(s) * 1024;
+      const n = parseFloat(s);
+      return Number.isFinite(n) ? n / (1024 * 1024) : 0;
+    }
+
+    function tagClass(st) {
+      const s = String(st || "").toLowerCase();
+      if (["healthy", "resolved", "ok", "analyzed", "supported", "recovered"].includes(s)) return "st-ok";
+      if (["precaution", "pending", "warning", "cooldown", "assigned", "mitigated", "open", "paused"].includes(s)) return "st-warn";
+      if (["firing", "critical", "high", "failed", "error", "refuted", "unresolved", "unrecoverable", "escalated"].includes(s)) return "st-crit";
+      if (["starting", "observe", "think", "act", "verify"].includes(s)) return "st-info";
+      return "st-muted";
+    }
+
+    function isNearBottom(el, threshold = 32) {
+      return (el.scrollHeight - el.scrollTop - el.clientHeight) <= threshold;
+    }
+
+    function renderSparkline(wrapId, svgId, data, color, unit, peakId, nowId, unavailableMsg) {
+      const wrap = document.getElementById(wrapId);
+      const svg = document.getElementById(svgId);
+      const peakEl = document.getElementById(peakId);
+      const nowEl = document.getElementById(nowId);
+
+      if (unavailableMsg) {
+        nowEl.textContent = "N/A";
+        peakEl.textContent = unavailableMsg;
+        svg.style.display = "none";
+        let na = wrap.querySelector(".chart-na");
+        if (!na) {
+          na = document.createElement("div");
+          na.className = "chart-na";
+          wrap.appendChild(na);
+        }
+        na.textContent = unavailableMsg;
+        return;
+      }
+
+      const na = wrap.querySelector(".chart-na");
+      if (na) na.remove();
+      svg.style.display = "block";
+
+      if (!data.length) {
+        svg.innerHTML = "";
+        nowEl.textContent = "—";
+        peakEl.textContent = "peak: —";
+        return;
+      }
+
+      const latest = data[data.length - 1];
+      const maxVal = Math.max(...data, 1);
+      nowEl.textContent = `${latest.toFixed(latest >= 10 || latest === 0 ? 0 : 1)} ${unit}`;
+      peakEl.textContent = `peak: ${maxVal.toFixed(0)} ${unit}`;
+
+      const w = 320, h = 74, pad = 5;
+      const step = w / (MAX_POINTS - 1);
+      const offset = (MAX_POINTS - data.length) * step;
+      const pts = data.map((v, i) => {
+        const x = offset + i * step;
+        const y = h - pad - ((v / maxVal) * (h - pad * 2));
+        return [Number(x.toFixed(1)), Number(y.toFixed(1))];
+      });
+      const poly = pts.map(p => p.join(",")).join(" ");
+      const area = `${pts[0][0]},${h} ${poly} ${pts[pts.length - 1][0]},${h}`;
+      const last = pts[pts.length - 1];
+
+      svg.innerHTML = `
+        <line x1="0" y1="${(h / 2).toFixed(1)}" x2="${w}" y2="${(h / 2).toFixed(1)}" stroke="#1e2430" stroke-dasharray="3,3" stroke-width="1" />
+        <polygon points="${area}" fill="${color}" fill-opacity="0.10" />
+        <polyline points="${poly}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+        <circle cx="${last[0]}" cy="${last[1]}" r="3" fill="${color}" />
+      `;
+    }
+
+    function miniSparkSvg(data, color) {
+      if (!data || !data.length) return "";
+      const maxVal = Math.max(...data, 1);
+      const w = 104, h = 24, pad = 2;
+      const step = w / 19;
+      const off = (20 - data.length) * step;
+      const pts = data.map((v, i) => `${(off + i * step).toFixed(1)},${(h - pad - (v / maxVal) * (h - pad * 2)).toFixed(1)}`).join(" ");
+      return `<svg width="104" height="24" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" /></svg>`;
+    }
+
+    function renderNodes(nodes) {
+      const grid = document.getElementById("nodeGrid");
+      const summary = document.getElementById("nodeSummary");
+      if (!nodes || !nodes.length) {
+        summary.textContent = "Node metrics unavailable";
+        grid.innerHTML = "";
+        return;
+      }
+      summary.textContent = `${nodes.length} node(s) ready`;
+      grid.innerHTML = nodes.map(n => {
+        const cpuUse = parseCpuM(n.cpu_usage);
+        const cpuCap = parseCpuM(n.cpu_allocatable) || 1;
+        const memUse = parseMemMi(n.memory_usage);
+        const memCap = parseMemMi(n.memory_allocatable) || 1;
+        const cpuPct = n.cpu_usage ? Math.min(100, (cpuUse / cpuCap) * 100) : 0;
+        const memPct = n.memory_usage ? Math.min(100, (memUse / memCap) * 100) : 0;
+        const cpuColor = cpuPct > 85 ? "var(--sig-crit)" : cpuPct > 65 ? "var(--sig-warn)" : "var(--sig-ok)";
+        const memColor = memPct > 85 ? "var(--sig-crit)" : memPct > 65 ? "var(--sig-warn)" : "var(--sig-info)";
+        return `
+          <div class="node-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span class="mono" style="font-size:11.5px;font-weight:600;">${esc(n.name)}</span>
+              <div style="display:flex;gap:4px;">
+                ${n.disk_pressure ? `<span class="tag st-crit">Disk</span>` : ""}
+                ${n.memory_pressure ? `<span class="tag st-crit">Mem</span>` : ""}
+                <span class="tag ${n.ready ? "st-ok" : "st-crit"}">${n.ready ? "Ready" : "NotReady"}</span>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:7px;">
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:10.5px;">
+                  <span style="color:var(--ink-muted);">CPU</span>
+                  <span class="mono">${cpuUse.toFixed(0)}m / ${cpuCap.toFixed(0)}m</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:${cpuPct.toFixed(1)}%;background:${cpuColor};"></div></div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:10.5px;">
+                  <span style="color:var(--ink-muted);">Memory</span>
+                  <span class="mono">${memUse.toFixed(0)}Mi / ${memCap.toFixed(0)}Mi</span>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:${memPct.toFixed(1)}%;background:${memColor};"></div></div>
+              </div>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function capCardHtml(label, valueText, pct, subText) {
+      const hasPct = typeof pct === "number" && Number.isFinite(pct);
+      const clamped = hasPct ? Math.max(0, Math.min(100, pct)) : 0;
+      const barCol = clamped >= 85 ? "var(--sig-crit)" : clamped >= 70 ? "var(--sig-warn)" : "var(--sig-ok)";
+      return `
+        <div class="cap-card">
+          <div class="cap-hd"><span>${esc(label)}</span><span class="mono">${hasPct ? `${clamped.toFixed(0)}%` : ""}</span></div>
+          <div class="cap-val">${esc(valueText)}</div>
+          ${hasPct ? `<div class="bar-track"><div class="bar-fill" style="width:${clamped.toFixed(1)}%;background:${barCol};"></div></div>` : ""}
+          ${subText ? `<div class="mono" style="font-size:10px;color:var(--ink-muted);margin-top:3px;">${esc(subText)}</div>` : ""}
+        </div>`;
+    }
+
+    function renderAppMetrics(appMetrics) {
+      const am = appMetrics || {};
+      const srcBadge = document.getElementById("promSourcesBadge");
+      const capGrid = document.getElementById("appCapacityGrid");
+      const svcGrid = document.getElementById("appServiceGrid");
+      const strip = document.getElementById("appMetricsStrip");
+      const httpCountsEl = document.getElementById("httpCountsMeta");
+      const kAppVal = document.getElementById("kAppTraffic");
+      const kAppSub = document.getElementById("kAppSub");
+
+      const sources = Array.isArray(am.sources) ? am.sources : [];
+      const http = am.http && typeof am.http === "object" ? am.http : null;
+      const perPod = am.per_pod && typeof am.per_pod === "object" ? am.per_pod : {};
+      const custom = am.custom_gauges && typeof am.custom_gauges === "object" ? am.custom_gauges : {};
+
+      if (!Object.keys(am).length || (!http && !Object.keys(perPod).length && am.db_pool_pct == null && am.fd_usage_pct == null && am.queue_lag_s == null)) {
+        srcBadge.textContent = "no pod /metrics active";
+        srcBadge.className = "tag st-muted";
+        renderSparkline("rpsChartWrap", "rpsChart", [], "#10b981", "req/s", "rpsPeak", "rpsNow", "No pod /metrics active");
+        renderSparkline("errPctChartWrap", "errPctChart", [], "#ef4444", "%", "errPctPeak", "errPctNow", "No pod /metrics active");
+        renderSparkline("appLatChartWrap", "appLatChart", [], "#22d3ee", "ms", "appLatPeak", "appLatNow", "No pod /metrics active");
+        httpCountsEl.textContent = "2xx: — • 5xx: —";
+        capGrid.innerHTML = `<div class="empty-msg" style="grid-column:1/-1;padding:10px;">Waiting for live pod /metrics telemetry...</div>`;
+        svcGrid.style.display = "none";
+        strip.style.display = "none";
+        kAppVal.textContent = "—";
+        kAppSub.textContent = "no /metrics scraped";
+        return;
+      }
+
+      srcBadge.textContent = Object.keys(perPod).length ? `${Object.keys(perPod).length} pod(s) live` : "app telemetry active";
+      srcBadge.className = "tag st-ok";
+
+      if (http) {
+        const rps = Number(http.rps || 0);
+        const errPct = Number(http.error_rate_pct || 0);
+        const aLat = Number(http.avg_latency_ms || 0);
+        rpsSeries.push(rps);
+        errPctSeries.push(errPct);
+        appLatSeries.push(aLat);
+        if (rpsSeries.length > MAX_POINTS) rpsSeries.shift();
+        if (errPctSeries.length > MAX_POINTS) errPctSeries.shift();
+        if (appLatSeries.length > MAX_POINTS) appLatSeries.shift();
+
+        renderSparkline("rpsChartWrap", "rpsChart", rpsSeries, "#10b981", "req/s", "rpsPeak", "rpsNow", "");
+        renderSparkline("errPctChartWrap", "errPctChart", errPctSeries, errPct >= 1 ? "#ef4444" : "#f59e0b", "%", "errPctPeak", "errPctNow", "");
+        renderSparkline("appLatChartWrap", "appLatChart", appLatSeries, "#22d3ee", "ms", "appLatPeak", "appLatNow", "");
+        httpCountsEl.textContent = `2xx: ${http.requests_2xx ?? 0} • 4xx: ${http.requests_4xx ?? 0} • 5xx: ${http.requests_5xx ?? 0}`;
+        kAppVal.textContent = `${rps.toFixed(1)} rps • ${errPct.toFixed(1)}%`;
+        kAppVal.style.color = errPct >= 5 ? "var(--sig-crit)" : errPct >= 1 ? "var(--sig-warn)" : "var(--ink-primary)";
+        kAppSub.textContent = `5xx: ${http.requests_5xx ?? 0} • lat: ${aLat.toFixed(0)}ms`;
+      } else {
+        renderSparkline("rpsChartWrap", "rpsChart", [], "#10b981", "req/s", "rpsPeak", "rpsNow", "HTTP counters unavailable");
+        renderSparkline("errPctChartWrap", "errPctChart", [], "#ef4444", "%", "errPctPeak", "errPctNow", "HTTP counters unavailable");
+        renderSparkline("appLatChartWrap", "appLatChart", [], "#22d3ee", "ms", "appLatPeak", "appLatNow", "HTTP counters unavailable");
+        kAppVal.textContent = am.db_pool_pct != null ? `DB ${am.db_pool_pct}%` : "Active";
+        kAppSub.textContent = "capacity telemetry only";
+      }
+
+      // Capacity & Runtime Gauge Cards
+      const capCards = [];
+      const dbPool = am.db_pool && typeof am.db_pool === "object" ? am.db_pool : null;
+      if (dbPool && dbPool.pct != null) {
+        const dbSub = `wait ${Number(dbPool.wait_ms || 0).toFixed(1)}ms • timeouts ${dbPool.timeouts ?? 0}`;
+        capCards.push(capCardHtml("DB Connection Pool", `${dbPool.in_use ?? "?"} / ${dbPool.size ?? "?"}`, Number(dbPool.pct), dbSub));
+      } else if (typeof am.db_pool_pct === "number") {
+        capCards.push(capCardHtml("DB Connection Pool", `${am.db_pool_pct.toFixed(0)}%`, am.db_pool_pct, "utilization"));
+      }
+
+      const rt = am.runtime && typeof am.runtime === "object" ? am.runtime : null;
+      if (rt && rt.fd_pct != null) {
+        capCards.push(capCardHtml("File Descriptors", `${rt.open_fds ?? "?"} / ${rt.max_fds ?? "?"}`, Number(rt.fd_pct), "open / ulimit"));
+      } else if (typeof am.fd_usage_pct === "number") {
+        capCards.push(capCardHtml("File Descriptors", `${am.fd_usage_pct.toFixed(0)}%`, am.fd_usage_pct, "FD pressure"));
+      }
+
+      if (rt && (rt.memory_rss_mi != null || rt.cpu_millicores != null)) {
+        const infTxt = http ? ` • in-flight ${http.in_flight ?? 0}` : "";
+        capCards.push(capCardHtml("Process Runtime", `${Number(rt.cpu_millicores || 0).toFixed(1)}m / ${Number(rt.memory_rss_mi || 0).toFixed(0)}Mi`, null, `scraped CPU & RSS${infTxt}`));
+      }
+      if (typeof am.queue_lag_s === "number") {
+        capCards.push(capCardHtml("Queue Consumer Lag", `${am.queue_lag_s.toFixed(0)}s`, Math.min(100, (am.queue_lag_s / 120) * 100), "warn >= 30s • high >= 120s"));
+      }
+      if (typeof am.ephemeral_storage_pct === "number") {
+        capCards.push(capCardHtml("Ephemeral Disk", `${am.ephemeral_storage_pct.toFixed(0)}%`, am.ephemeral_storage_pct, "volume saturation"));
+      }
+      capGrid.innerHTML = capCards.join("");
+
+      // Per-Service Segregated Cards
+      const podKeys = Object.keys(perPod);
+      if (podKeys.length) {
+        svcGrid.style.display = "grid";
+        svcGrid.innerHTML = podKeys.map(pn => {
+          const p = perPod[pn];
+          const eCol = (p.error_rate_pct || 0) >= 1 ? "var(--sig-crit)" : "var(--sig-ok)";
+          return `
+            <div class="svc-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span class="mono" style="font-size:11px;font-weight:600;color:var(--sig-info);">${esc(pn)}</span>
+                <div style="display:flex;gap:4px;">
+                  ${p.version ? `<span class="tag st-muted">${esc(p.version)}</span>` : ""}
+                  ${p.db_pool_pct != null ? `<span class="tag ${p.db_pool_pct >= 85 ? "st-crit" : p.db_pool_pct >= 70 ? "st-warn" : "st-muted"}">DB ${p.db_pool_in_use ?? 0}/${p.db_pool_size ?? "?"}</span>` : ""}
+                </div>
+              </div>
+              <div class="svc-metrics-row">
+                <div><span class="pod-stat-lbl">RPS</span>${Number(p.rps || 0).toFixed(1)}/s</div>
+                <div><span class="pod-stat-lbl">5xx %</span><span style="color:${eCol};">${Number(p.error_rate_pct || 0).toFixed(1)}%</span></div>
+                <div><span class="pod-stat-lbl">Latency</span>${p.latency_ms ? `${Number(p.latency_ms).toFixed(1)}ms` : "—"}</div>
+                <div><span class="pod-stat-lbl">CPU / RSS</span>${p.cpu_m != null ? `${Number(p.cpu_m).toFixed(0)}m` : "—"} / ${p.mem_mi != null ? `${Number(p.mem_mi).toFixed(0)}Mi` : "—"}</div>
+              </div>
+            </div>`;
+        }).join("");
+      } else {
+        svcGrid.style.display = "none";
+        svcGrid.innerHTML = "";
+      }
+
+      // Custom App Gauges
+      const gEntries = Object.entries(custom);
+      if (gEntries.length) {
+        strip.style.display = "flex";
+        strip.innerHTML = gEntries.map(([k, v]) =>
+          `<span class="app-metric-chip"><span style="color:var(--ink-muted);">${esc(k)}</span><span style="color:var(--ink-primary);font-weight:600;">${esc(v)}</span></span>`
+        ).join("");
+      } else {
+        strip.style.display = "none";
+        strip.innerHTML = "";
+      }
+    }
+
+    function renderTelemetry(payload) {
+      const tel = payload.telemetry || {};
+      latestTelemetry = tel;
+      const pods = tel.pods || [];
+      const metrics = tel.metrics || [];
+      const probe = tel.probe || {};
+      const podWatchers = payload.pod_watchers || [];
+
+      renderNodes(tel.nodes || []);
+      renderAppMetrics(tel.app_metrics || {});
+
+      const readyCount = pods.filter(p => p.ready).length;
+      document.getElementById("clusterMeta").innerHTML =
+        `<span>cluster <strong style="color:var(--ink-primary);">${esc(tel.cluster || "—")}</strong></span>` +
+        `<span class="meta-sep">/</span>` +
+        `<span>ns <strong style="color:var(--sig-info);">${esc(tel.namespace || "—")}</strong></span>`;
+
+      document.getElementById("kPods").textContent = `${readyCount}/${pods.length}`;
+      const pausedCount = podWatchers.filter(pw => pw.status === "paused").length;
+      document.getElementById("kReadyPods").textContent = pausedCount ? `${pausedCount} paused by lock` : `${pods.length} active pod(s)`;
+      document.getElementById("lastPollTime").textContent = tel.collected_at ? new Date(tel.collected_at).toLocaleTimeString() : "—";
+
+      // Probe KPI + chart
+      if (probe && Object.keys(probe).length) {
+        const lat = Number(probe.latency_ms || 0);
+        const kProbe = document.getElementById("kProbe");
+        kProbe.textContent = probe.ok ? "UP" : "DOWN";
+        kProbe.style.color = probe.ok ? "var(--sig-ok)" : "var(--sig-crit)";
+        document.getElementById("kProbeCode").textContent = `HTTP ${probe.status_code ?? 0} (${lat.toFixed(0)}ms)`;
+        latSeries.push(lat);
+        if (latSeries.length > MAX_POINTS) latSeries.shift();
+        renderSparkline("latChartWrap", "latChart", latSeries, probe.ok ? "#22d3ee" : "#ef4444", "ms", "latPeak", "latNow", "");
+      } else {
+        document.getElementById("kProbe").textContent = "—";
+        document.getElementById("kProbe").style.color = "var(--ink-muted)";
+        document.getElementById("kProbeCode").textContent = "PROBE_URL unset";
+        renderSparkline("latChartWrap", "latChart", [], "#22d3ee", "ms", "latPeak", "latNow", "Probe not configured");
+      }
+
+      // Metrics check (distinguish Metrics Server vs Prometheus process fallback vs unavailable)
+      const metricsUnavailable = metrics.length > 0 && metrics[0] && metrics[0].error;
+      const metricsMissing = metrics.length === 0 || metricsUnavailable;
+      const mSource = String((tel.app_metrics && tel.app_metrics.metrics_source) || (metricsMissing ? "unavailable" : "metrics-server"));
+      const srcEl = document.getElementById("metricsSourceBadge");
+      srcEl.textContent = `source: ${mSource}`;
+      srcEl.className = "tag " + (mSource === "unavailable" ? "st-warn" : mSource === "metrics-server" ? "st-ok" : "st-info");
+
+      const mMap = {};
+      let totalCpu = 0, totalMem = 0;
+
+      if (!metricsMissing) {
+        for (const m of metrics) {
+          if (m.error) continue;
+          let c = 0, mem = 0;
+          for (const ct of (m.containers || [])) {
+            c += parseCpuM(ct.cpu);
+            mem += parseMemMi(ct.memory);
+          }
+          mMap[m.pod] = { cpu: c, mem };
+          totalCpu += c;
+          totalMem += mem;
+        }
+        cpuSeries.push(totalCpu);
+        memSeries.push(totalMem);
+        if (cpuSeries.length > MAX_POINTS) cpuSeries.shift();
+        if (memSeries.length > MAX_POINTS) memSeries.shift();
+        renderSparkline("cpuChartWrap", "cpuChart", cpuSeries, "#10b981", "m", "cpuPeak", "cpuNow", "");
+        renderSparkline("memChartWrap", "memChart", memSeries, "#22d3ee", "Mi", "memPeak", "memNow", "");
+        document.getElementById("kResNow").textContent = `${totalCpu.toFixed(totalCpu >= 10 ? 0 : 1)}m / ${totalMem.toFixed(0)}Mi`;
+        document.getElementById("kResSub").textContent = `${Object.keys(mMap).length} pod(s) • ${mSource}`;
+      } else {
+        const msg = metricsUnavailable ? String(metrics[0].error).slice(0, 38) : "Metrics Server N/A";
+        renderSparkline("cpuChartWrap", "cpuChart", [], "#10b981", "m", "cpuPeak", "cpuNow", msg);
+        renderSparkline("memChartWrap", "memChart", [], "#22d3ee", "Mi", "memPeak", "memNow", msg);
+        document.getElementById("kResNow").textContent = "N/A";
+        document.getElementById("kResSub").textContent = msg;
+      }
+
+      // Watcher map per pod name
+      const wMap = {};
+      for (const pw of podWatchers) {
+        const sc = String(pw.scope || "");
+        const name = sc.includes("/") ? sc.split("/").slice(1).join("/") : sc;
+        wMap[name] = pw;
+      }
+
+      const sel = document.getElementById("logPodFilter");
+      const podNamesKey = pods.map(p => p.name).join(",");
+      if (podNamesKey !== lastPodNamesKey) {
+        lastPodNamesKey = podNamesKey;
+        const prevSel = sel.value;
+        sel.innerHTML = `<option value="">All pods</option>` + pods.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join("");
+        if (pods.some(p => p.name === prevSel)) sel.value = prevSel;
+      }
+
+      const podList = document.getElementById("podList");
+      if (!pods.length) {
+        podList.innerHTML = `<div class="empty-msg">No monitored pods in ${esc(tel.namespace || "namespace")}.</div>`;
+      } else {
+        const activeFilterPod = sel.value;
+        podList.innerHTML = pods.map(p => {
+          const pm = mMap[p.name] || { cpu: 0, mem: 0 };
+          const hist = (podHistory[p.name] = podHistory[p.name] || { cpu: [], mem: [] });
+          if (!metricsMissing) {
+            hist.cpu.push(pm.cpu);
+            hist.mem.push(pm.mem);
+            if (hist.cpu.length > 20) hist.cpu.shift();
+            if (hist.mem.length > 20) hist.mem.shift();
+          }
+
+          const restarts = (p.containers || []).reduce((acc, c) => acc + Number(c.restarts || 0), 0);
+          const reasons = (p.containers || [])
+            .filter(c => c.state !== "running" || !p.ready)
+            .map(c => c.reason || c.last_reason)
+            .filter(Boolean);
+          const pw = wMap[p.name] || {};
+          const wStatus = pw.status || (p.ready ? "healthy" : "unready");
+          const sevCls = tagClass(wStatus) === "st-crit" ? "sev-crit" : (tagClass(wStatus) === "st-warn" ? "sev-warn" : "sev-ok");
+          const age = p.age_seconds != null ? `${Math.floor(p.age_seconds)}s` : "—";
+          const triggersHtml = (pw.triggers || []).slice(0, 4).map(t =>
+            `<span class="tag ${tagClass(t.severity)}" title="${esc(t.message || "")}">${esc(t.rule)}</span>`
+          ).join("");
+          const appPod = (tel.app_metrics && tel.app_metrics.per_pod) ? tel.app_metrics.per_pod[p.name] : null;
+          const podLogsObj = (tel.logs || []).find(l => l.pod === p.name);
+          const podTailLines = ((podLogsObj && podLogsObj.lines) || []).slice(-5);
+          const podTailHtml = podTailLines.length
+            ? podTailLines.map(raw => {
+                const line = String(raw || "");
+                const parsed = extractLogTs(line);
+                const cls = /\b(ERROR|FATAL|CRITICAL|EXCEPTION|TRACEBACK)\b|pool exhausted|503 Service/i.test(line)
+                  ? "lvl-err"
+                  : /\bWARN/i.test(line) ? "lvl-warn" : "lvl-info";
+                return `<div class="pod-tail-line ${cls}">${esc(parsed.body)}</div>`;
+              }).join("")
+            : `<div style="color:var(--ink-muted);">No recent log lines for this pod</div>`;
+          const appBadge = (appPod && appPod.total_requests != null)
+            ? `<span class="tag st-info">${Number(appPod.rps || 0).toFixed(1)} rps • ${Number(appPod.error_rate_pct || 0).toFixed(1)}% 5xx • ${Number(appPod.latency_ms || 0).toFixed(0)}ms</span>`
+            : "";
+          const dbBadge = (appPod && appPod.db_pool_pct != null)
+            ? `<span class="tag ${appPod.db_pool_pct >= 85 ? "st-crit" : appPod.db_pool_pct >= 70 ? "st-warn" : "st-muted"}">DB ${appPod.db_pool_in_use ?? 0}/${appPod.db_pool_size ?? "?"}</span>`
+            : "";
+          const selectedCls = activeFilterPod === p.name ? " selected" : "";
+          return `
+            <div class="pod-row ${sevCls}${selectedCls}" data-pod="${esc(p.name)}" title="Click to focus ${esc(p.name)} in console">
+              <div class="pod-row-top">
+                <span class="pod-title">${esc(p.name)}</span>
+                <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                  ${appBadge}
+                  ${dbBadge}
+                  ${pw.incident_id ? `<span class="tag st-muted">${esc(pw.incident_id)}</span>` : ""}
+                  <span class="tag ${tagClass(wStatus)}">${esc(wStatus)}</span>
+                </div>
+              </div>
+              <div class="pod-stats">
+                <div><span class="pod-stat-lbl">Phase / Ready</span>${esc(p.phase)} / ${p.ready ? "True" : "False"}${reasons.length ? ` (${esc(reasons[0])})` : ""}</div>
+                <div><span class="pod-stat-lbl">Restarts</span>${restarts}</div>
+                <div><span class="pod-stat-lbl">Age</span>${age}</div>
+                <div><span class="pod-stat-lbl">Branch</span>${esc(pw.predicted_branch || "—")}</div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                  <span><span class="pod-stat-lbl">CPU</span>${metricsMissing ? "N/A" : `${pm.cpu.toFixed(1)}m`}</span>
+                  ${metricsMissing ? "" : miniSparkSvg(hist.cpu, "#10b981")}
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                  <span><span class="pod-stat-lbl">Mem</span>${metricsMissing ? "N/A" : `${pm.mem.toFixed(0)}Mi`}</span>
+                  ${metricsMissing ? "" : miniSparkSvg(hist.mem, "#22d3ee")}
+                </div>
+              </div>
+              ${triggersHtml ? `<div class="pod-triggers">${triggersHtml}</div>` : ""}
+              <div class="pod-live-tail">${podTailHtml}</div>
+            </div>`;
+        }).join("");
+      }
+
+      const totalLogCount = (tel.logs || []).reduce((a, l) => a + (l.lines || []).length, 0);
+      document.getElementById("logCount").textContent = totalLogCount;
+      document.getElementById("eventCount").textContent = (tel.events || []).length;
+      renderLogsOrEvents();
+
+      renderQueueBox(payload.ai_active_scope, payload.ai_queue_items, payload.ai_busy);
+      renderLockBanner(payload.monitor_paused, payload.locked_scope, payload.locked_incident_id);
+      renderAIStream(payload.ai_live_stream, payload.ai_live_thinking, payload.ai_busy);
+      if (payload.ai_response) {
+        renderAI(payload.ai_response);
+      }
+    }
+
+    function renderAIStream(steps, thinkingText, aiBusy) {
+      const list = Array.isArray(steps) ? steps : [];
+      const last = list.length ? list[list.length - 1] : null;
+      const sig = JSON.stringify([
+        aiBusy,
+        list.length,
+        last && last.ts,
+        last && last.phase,
+        last && last.iter,
+        last && last.max_iter,
+        last && last.status,
+        last && last.detail,
+        thinkingText,
+      ]);
+      if (sig === lastStreamSignature) return;
+      lastStreamSignature = sig;
+
+      const phaseBadge = document.getElementById("aiStreamPhase");
+      const budgetEl = document.getElementById("budgetLine");
+      const hypRow = document.getElementById("hypLiveRow");
+      const deltaRow = document.getElementById("deltaLiveRow");
+      const thinkEl = document.getElementById("aiLiveThinking");
+      const stepsEl = document.getElementById("aiStreamSteps");
+      const rail = document.getElementById("phaseRail");
+
+      const maxIter = (last && last.max_iter) || 4;
+      if (aiBusy) {
+        phaseBadge.textContent = last ? `${(last.phase || "think").toUpperCase()} • ${last.iter || 1}/${maxIter}` : "STARTING";
+        phaseBadge.className = "tag live st-warn";
+      } else if (last) {
+        phaseBadge.textContent = `${(last.phase || "done").toUpperCase()} • ${last.iter || 1}/${maxIter}`;
+        phaseBadge.className = "tag " + (last.status === "ok" ? "st-ok" : last.status === "fail" ? "st-crit" : "st-info");
+      } else {
+        phaseBadge.textContent = "idle";
+        phaseBadge.className = "tag st-muted";
+      }
+
+      // Phase rail progression
+      const phaseOrder = ["observe", "think", "act", "verify", "done"];
+      const activePhase = last ? String(last.phase || "").toLowerCase() : "";
+      const activeIdx = phaseOrder.indexOf(activePhase);
+      rail.querySelectorAll(".phase-step").forEach((el, idx) => {
+        el.className = "phase-step";
+        if (!last) return;
+        if (activePhase === "done") {
+          el.classList.add(last.status === "ok" ? "passed" : "failed");
+        } else if (idx < activeIdx) {
+          el.classList.add("passed");
+        } else if (idx === activeIdx) {
+          el.classList.add(aiBusy ? "active" : (last.status === "fail" ? "failed" : "passed"));
+        }
+      });
+
+      const ls = (last && last.ledger_summary) ? last.ledger_summary : null;
+      budgetEl.textContent = ls
+        ? `Turn ${ls.turn} • Facts ${ls.facts_count} • Inspects ${ls.inspections_remaining} left • Actions ${ls.actions_remaining} left • Fails ${ls.failed_actions}`
+        : "—";
+
+      hypRow.innerHTML = (ls && Array.isArray(ls.hypotheses) && ls.hypotheses.length)
+        ? ls.hypotheses.map(h =>
+            `<span class="tag ${tagClass(h.status)}" title="${esc(h.claim || "")}">${esc(h.id || "H")}: ${esc(String(h.claim || "").slice(0, 46))} (${Math.round((h.confidence || 0) * 100)}%)</span>`
+          ).join("")
+        : "";
+
+      const txt = thinkingText || (last && (last.thinking_stream || last.detail)) || (aiBusy ? "Observing cluster & correlating live telemetry..." : "Idle — waiting for next trigger.");
+      const keepThinkScroll = isNearBottom(thinkEl);
+      thinkEl.textContent = txt;
+      if (keepThinkScroll) thinkEl.scrollTop = thinkEl.scrollHeight;
+
+      if (list.length) {
+        const keepStepsScroll = isNearBottom(stepsEl);
+        stepsEl.style.display = "flex";
+        stepsEl.innerHTML = list.map(ev => {
+          const stCls = ev.status === "ok" ? "st-ok" : ev.status === "fail" ? "st-crit" : ev.status === "warn" ? "st-warn" : "st-info";
+          return `
+            <div class="step-row">
+              <div style="min-width:0;">
+                <span class="tag ${stCls}" style="padding:1px 5px;font-size:9.5px;">${esc((ev.phase || "").toUpperCase())} #${esc(ev.iter || 1)}</span>
+                <strong style="margin-left:5px;color:var(--ink-primary);">${esc(ev.title || "")}</strong>
+                ${ev.detail ? `<div class="mono" style="color:var(--ink-secondary);margin-top:2px;font-size:10.5px;word-break:break-word;">${esc(String(ev.detail))}</div>` : ""}
+              </div>
+              <span class="mono" style="color:var(--ink-muted);font-size:10px;white-space:nowrap;">${ev.ts ? new Date(ev.ts).toLocaleTimeString() : ""}</span>
+            </div>`;
+        }).join("");
+        if (keepStepsScroll) stepsEl.scrollTop = stepsEl.scrollHeight;
+      } else {
+        stepsEl.style.display = "none";
+        stepsEl.innerHTML = "";
+      }
+    }
+
+    function renderLockBanner(paused, scope, incId) {
+      const banner = document.getElementById("lockBanner");
+      const detail = document.getElementById("lockDetail");
+      const resolveBtn = document.getElementById("resolveLockedBtn");
+      if (paused) {
+        banner.classList.add("visible");
+        detail.textContent = `Locked on ${scope || "incident"}${incId ? ` (${incId})` : ""} — isolated until resolved`;
+        resolveBtn.style.display = incId ? "inline-block" : "none";
+      } else {
+        banner.classList.remove("visible");
+      }
+    }
+
+    function renderQueueBox(activeScope, queueItems, aiBusy) {
+      const el = document.getElementById("aiQueueList");
+      const sum = document.getElementById("queueSummaryTxt");
+      const rows = [];
+      if (activeScope) {
+        rows.push(`
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;">
+            <span style="color:var(--ink-primary);font-weight:600;">${esc(activeScope)}</span>
+            <span class="tag live st-warn"><span class="tag-dot"></span>Analyzing</span>
+          </div>`);
+      }
+      for (const q of (queueItems || [])) {
+        rows.push(`
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:3px 0;border-top:1px solid rgba(255,255,255,0.05);">
+            <span>${esc(q.scope)} <span style="color:var(--ink-muted);">(${esc(q.branch || "")})</span></span>
+            <span class="tag ${tagClass(q.severity)}">QUEUED • ${esc(q.severity)}</span>
+          </div>`);
+      }
+      sum.textContent = activeScope || (queueItems && queueItems.length) ? `${(queueItems || []).length} queued` : "watching every 5s";
+      el.innerHTML = rows.length ? rows.join("") : `<span style="color:var(--ink-muted);">Queue empty</span>`;
+      document.getElementById("kQueue").textContent = `${(queueItems || []).length} queued`;
+      document.getElementById("kAiBusy").textContent = aiBusy || activeScope ? `analyzing ${activeScope || "incident"}` : "idle";
+    }
+
+    function extractLogTs(line) {
+      const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))\s+(.*)$/.exec(line);
+      if (m) return { ts: Date.parse(m[1]) || 0, body: m[1].slice(11, 19) + " " + m[2] };
+      return { ts: 0, body: line };
+    }
+
+    function renderLogsOrEvents() {
+      const box = document.getElementById("streamLogBox");
+      if (!latestTelemetry) return;
+      const filterPod = document.getElementById("logPodFilter").value;
+      const searchQ = document.getElementById("logSearchInput").value.trim().toLowerCase();
+      const shouldStick = autoScroll && isNearBottom(box);
+
+      if (activeTab === "logs") {
+        const entries = [];
+        for (const l of (latestTelemetry.logs || [])) {
+          if (filterPod && l.pod !== filterPod) continue;
+          for (const raw of (l.lines || [])) {
+            const line = String(raw || "");
+            const isErr = /\b(ERROR|FATAL|CRITICAL|EXCEPTION|TRACEBACK)\b|pool exhausted|503 Service/i.test(line);
+            const isWarn = !isErr && /\bWARN/i.test(line);
+            if (errorsOnly && !isErr && !isWarn) continue;
+            if (searchQ && !line.toLowerCase().includes(searchQ) && !String(l.pod || "").toLowerCase().includes(searchQ)) continue;
+            const parsed = extractLogTs(line);
+            entries.push({ pod: l.pod || "?", ts: parsed.ts, text: parsed.body, cls: isErr ? "lvl-err" : isWarn ? "lvl-warn" : "lvl-info" });
+          }
+        }
+        entries.sort((a, b) => a.ts - b.ts);
+        const visible = entries.slice(-160);
+        box.innerHTML = visible.length
+          ? visible.map(e => `<div class="log-line ${e.cls}"><span class="log-pod">[${esc(e.pod)}]</span><span>${esc(e.text)}</span></div>`).join("")
+          : `<div class="empty-msg">No matching log lines in current window.</div>`;
+      } else {
+        const evs = (latestTelemetry.events || []).filter(e => {
+          if (filterPod && e.pod !== filterPod) return false;
+          if (searchQ && !(`${e.pod} ${e.reason} ${e.message}`.toLowerCase().includes(searchQ))) return false;
+          return true;
+        });
+        box.innerHTML = evs.length
+          ? evs.map(e => `<div class="log-line lvl-warn"><span class="log-pod">[${esc(e.pod || "cluster")}]</span><span>${esc(e.reason)} (${esc(e.count || 1)}x): ${esc(e.message)}</span></div>`).join("")
+          : `<div class="empty-msg">No matching Kubernetes Warning events.</div>`;
+      }
+      if (shouldStick) box.scrollTop = box.scrollHeight;
+    }
+
+    function renderAI(ai) {
+      if (!ai) return;
+      const aiSig = JSON.stringify([ai.incident_id, ai.close_status, ai.recovery_status, ai.iterations_used, (ai.recommended_actions || []).length, (ai.inspect_commands_chosen || []).length]);
+      const ledger = ai.ledger || {};
+      const delta = ledger.error_delta || {};
+      const dChips = [
+        ...(delta.cleared || []).map(x => `<span class="tag st-ok">CLEARED: ${esc(x.slice(0, 42))}</span>`),
+        ...(delta.persisting || []).map(x => `<span class="tag st-warn">STILL ACTIVE: ${esc(x.slice(0, 42))}</span>`),
+        ...(delta.newly_emerged || []).map(x => `<span class="tag st-crit">NEW: ${esc(x.slice(0, 42))}</span>`),
+      ];
+      const deltaRow = document.getElementById("deltaLiveRow");
+      if (deltaRow) deltaRow.innerHTML = dChips.join("");
+
+      if (aiSig === lastAiSignature && selectedInspectIdx === -1) return;
+      lastAiSignature = aiSig;
+
+      const badge = document.getElementById("aiDecisionBadge");
+      const closeTag = ai.close_status ? ` • ${String(ai.close_status).toUpperCase()}` : "";
+      badge.textContent = `${ai.decision || ai.status || "analyzed"}${closeTag}`;
+      badge.className = "tag " + tagClass(ai.close_status || ai.recovery_status || ai.decision);
+
+      const inspects = ai.inspect_commands_chosen || [];
+      const cmdsHtml = inspects.length
+        ? inspects.map((c, idx) => `<button type="button" class="inspect-chip" data-insp-idx="${idx}" title="${esc(c.reason || "")}">${esc(c.command || c.tool_name)}</button>`).join("")
+        : `<span style="color:var(--ink-muted);font-size:11px;">None recorded</span>`;
+      const previewHtml = (selectedInspectIdx >= 0 && inspects[selectedInspectIdx])
+        ? `<div class="inspect-preview"><strong style="color:var(--sig-info);">${esc(inspects[selectedInspectIdx].reason || "Output")}</strong>\n${esc(inspects[selectedInspectIdx].output_preview || "")}</div>`
+        : "";
+
+      const rbsHtml = (ai.runbooks_consulted || []).map(rb =>
+        `<span class="tag st-info" style="margin:2px 4px 2px 0;" title="${esc((rb.matched_on || []).join(", "))}">${esc(rb.id)}: ${esc(String(rb.title || "").slice(0, 34))} (${esc(rb.score || 0)})</span>`
+      ).join("");
+
+      const hypsHtml = (ledger.hypotheses || []).map(h => {
+        const pct = Math.max(0, Math.min(100, Math.round((h.confidence || 0) * 100)));
+        const col = tagClass(h.status) === "st-ok" ? "var(--sig-ok)" : tagClass(h.status) === "st-crit" ? "var(--sig-crit)" : "var(--sig-warn)";
+        return `
+          <div class="hyp-row">
+            <span class="tag ${tagClass(h.status)}" style="font-size:9.5px;min-width:96px;justify-content:center;">${esc(h.id)} • ${esc(h.status)}</span>
+            <div class="hyp-bar"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div>
+            <span class="mono" style="font-size:10.5px;color:var(--ink-muted);min-width:30px;">${pct}%</span>
+            <span style="flex:1;color:var(--ink-primary);">${esc(h.claim || "")}</span>
+          </div>`;
+      }).join("");
+
+      const actsHtml = (ai.recommended_actions || []).map(a => {
+        const st = a.executed ? "st-ok" : (a.execution_status === "failed" || a.execution_status === "blocked_by_policy" ? "st-crit" : "st-warn");
+        const tag = a.executed ? "EXECUTED" : (a.execution_status || "PENDING").toUpperCase();
+        const iterTag = a.iteration ? `[Iter ${a.iteration}] ` : (a.iter ? `[Turn ${a.iter}] ` : "");
+        const clsTag = a.action_class ? ` (${a.action_class})` : "";
+        return `
+          <div class="action-item">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+              <span class="mono" style="font-size:11.5px;font-weight:600;">${esc(iterTag)}${esc(a.action || a.kubectl_command)}${esc(clsTag)}</span>
+              <span class="tag ${st}">${esc(tag)}</span>
+            </div>
+            <div style="font-size:11px;color:var(--ink-secondary);margin-top:3px;">${esc(a.execution_message || a.reason || "")}</div>
+            ${a.undo ? `<div class="mono" style="font-size:10px;color:var(--ink-muted);margin-top:3px;">undo: ${esc(a.undo)}</div>` : ""}
+          </div>`;
+      }).join("");
+
+      const escObj = (typeof ai.human_escalation === "object" && ai.human_escalation) ? ai.human_escalation : {};
+      document.getElementById("aiBox").innerHTML = `
+        <div class="subbox" style="border-left:3px solid ${tagClass(ai.close_status) === "st-ok" ? "var(--sig-ok)" : tagClass(ai.close_status) === "st-crit" ? "var(--sig-crit)" : "var(--sig-warn)"};">
+          <div class="sub-lbl">
+            <span>Incident ${esc(ai.incident_id || "—")}</span>
+            <span>${esc(ai.iterations_used || 1)} iter • ${Number(ai.ai_latency_ms || 0).toFixed(0)}ms • ${Math.round(Number(ai.confidence || 0) * 100)}% conf</span>
+          </div>
+          <div style="font-size:12.5px;color:var(--ink-primary);"><strong>Root Cause:</strong> ${esc(ai.root_cause || "—")}</div>
+          <div style="font-size:11.5px;color:var(--ink-secondary);margin-top:4px;">${esc(ai.diagnosis || "")}</div>
+          ${rbsHtml ? `<div style="margin-top:7px;">${rbsHtml}</div>` : ""}
+        </div>
+        ${hypsHtml ? `<div class="subbox"><div class="sub-lbl"><span>Hypotheses Evaluated</span></div>${hypsHtml}</div>` : ""}
+        <div class="subbox">
+          <div class="sub-lbl"><span>Read-Only Inspections (${inspects.length})</span><span style="font-weight:400;">click chip to inspect output</span></div>
+          <div>${cmdsHtml}</div>
+          ${previewHtml}
+        </div>
+        <div class="subbox">
+          <div class="sub-lbl"><span>Policy-Gated Actions</span></div>
+          ${actsHtml || `<div style="color:var(--ink-muted);font-size:11px;">No actions executed</div>`}
+        </div>
+        ${escObj.needed ? `
+          <div class="subbox" style="border-left:3px solid var(--sig-warn);">
+            <div class="sub-lbl"><span>Human Follow-Up (${esc(escObj.priority || "P2")})</span></div>
+            <div style="font-size:11.5px;color:var(--ink-primary);">${esc(escObj.summary || escObj.reason || "")}</div>
+          </div>` : ""}
+      `;
+
+      document.getElementById("aiBox").querySelectorAll(".inspect-chip").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.inspIdx);
+          selectedInspectIdx = (selectedInspectIdx === idx) ? -1 : idx;
+          lastAiSignature = "";
+          renderAI(ai);
+        });
+      });
+    }
+
+    async function refreshStatusAndIncidents() {
+      try {
+        const stRes = await fetch(apiUrl("/api/v1/telemetry/status"));
+        if (stRes.ok) {
+          const st = await stRes.json();
+          document.getElementById("kPolls").textContent = st.poll_count ?? 0;
+          document.getElementById("kChecked").textContent = st.last_checked_at ? new Date(st.last_checked_at).toLocaleTimeString() : "—";
+          const openLen = (st.open_incidents || []).length;
+          const compCount = st.ai_completed_count ?? 0;
+          document.getElementById("kCompleted").textContent = `${compCount} / ${openLen}`;
+          const sk = (st.ai_dedup_skipped || 0) + (st.ai_open_incident_skipped || 0);
+          document.getElementById("kSkipped").textContent = st.last_error ? String(st.last_error).slice(0, 42) : `${sk} skipped • ${st.ai_coalesced_count || 0} coalesced`;
+          renderQueueBox(st.ai_active_scope, st.ai_queue_items, st.ai_busy);
+          renderLockBanner(st.monitor_paused, st.locked_scope, st.locked_incident_id);
+          renderAIStream(st.ai_live_stream, st.ai_live_thinking, st.ai_busy);
+          if (st.last_ai_response) renderAI(st.last_ai_response);
+
+          if (compCount !== lastCompletedCount) {
+            lastCompletedCount = compCount;
+            fetchRecordedIncidents();
+          }
+        }
+      } catch (err) {
+        document.getElementById("kSkipped").textContent = err.message;
+      }
+    }
+
+    async function fetchRecordedIncidents() {
+      try {
+        const res = await fetch(apiUrl("/api/v1/telemetry/incidents?limit=12"));
+        if (!res.ok) return;
+        const data = await res.json();
+        const items = data.incidents || [];
+        const panel = document.getElementById("incidentsPanel");
+        if (!items.length) {
+          panel.style.display = "none";
+          return;
+        }
+        panel.style.display = "block";
+        document.getElementById("incBackendMeta").textContent = `${data.backend || "memory"} • ${items.length} recent`;
+        document.getElementById("incidentsBody").innerHTML = items.map(it => `
+          <tr>
+            <td class="mono">${esc(it.incident_id || "—")}</td>
+            <td class="mono">${esc(it.pod || it.namespace || "—")}</td>
+            <td><span class="tag st-muted">${esc(it.predicted_branch || "—")}</span></td>
+            <td>${esc(String(it.root_cause || "—").slice(0, 90))}</td>
+            <td><span class="tag ${tagClass(it.outcome)}">${esc(it.outcome || "pending")}</span></td>
+            <td class="mono" style="color:var(--ink-muted);">${it.updated_at ? new Date(it.updated_at).toLocaleTimeString() : "—"}</td>
+          </tr>`).join("");
+      } catch { }
+    }
+
+    function connectSSE() {
+      if (sse) sse.close();
+      localStorage.setItem("sentinel_api_base", apiBaseInput.value.trim());
+      cpuSeries.length = 0;
+      memSeries.length = 0;
+      latSeries.length = 0;
+      rpsSeries.length = 0;
+      errPctSeries.length = 0;
+      appLatSeries.length = 0;
+      lastStreamSignature = "";
+      lastAiSignature = "";
+      selectedInspectIdx = -1;
+
+      const badge = document.getElementById("sseBadge");
+      badge.className = "tag st-warn";
+      badge.innerHTML = `<span class="tag-dot"></span>Connecting`;
+
+      sse = new EventSource(apiUrl("/api/v1/telemetry/stream"));
+      sse.onopen = () => {
+        lastEventAtMs = Date.now();
+        badge.className = "tag live st-ok";
+        badge.innerHTML = `<span class="tag-dot"></span>Live SSE`;
+        refreshStatusAndIncidents();
+      };
+      sse.onmessage = (ev) => {
+        lastEventAtMs = Date.now();
+        try {
+          const payload = JSON.parse(ev.data);
+          if (payload.ai_live_tick) {
+            renderQueueBox(payload.ai_active_scope, payload.ai_queue_items, payload.ai_busy);
+            renderAIStream(payload.ai_live_stream, payload.ai_live_thinking, payload.ai_busy);
+            if (payload.ai_response) renderAI(payload.ai_response);
+            return;
+          }
+          renderTelemetry(payload);
+        } catch (err) {
+          console.warn("Telemetry parse warning:", err);
+        }
+      };
+      sse.onerror = () => {
+        badge.className = "tag st-crit";
+        badge.innerHTML = `<span class="tag-dot"></span>Reconnecting`;
+      };
+    }
+
+    // Event bindings (clean delegation, zero inline handlers)
+    function syncSelectedPodHighlight() {
+      const activePod = document.getElementById("logPodFilter").value;
+      document.querySelectorAll("#podList .pod-row").forEach(el => {
+        el.classList.toggle("selected", Boolean(activePod && el.dataset.pod === activePod));
+      });
+    }
+
+    document.getElementById("podList").addEventListener("click", (ev) => {
+      const row = ev.target.closest(".pod-row");
+      if (!row || !row.dataset.pod) return;
+      const sel = document.getElementById("logPodFilter");
+      sel.value = (sel.value === row.dataset.pod) ? "" : row.dataset.pod;
+      syncSelectedPodHighlight();
+      renderLogsOrEvents();
+    });
+
+    document.querySelectorAll(".tab, [data-tab]").forEach(btn => {
+      if (!btn.dataset.tab) return;
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-tab]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeTab = btn.dataset.tab;
+        renderLogsOrEvents();
+      });
+    });
+
+    document.getElementById("errOnlyBtn").addEventListener("click", (ev) => {
+      errorsOnly = !errorsOnly;
+      ev.currentTarget.classList.toggle("active", errorsOnly);
+      renderLogsOrEvents();
+    });
+
+    document.getElementById("pinScrollBtn").addEventListener("click", (ev) => {
+      autoScroll = !autoScroll;
+      ev.currentTarget.textContent = `Auto-Scroll: ${autoScroll ? "ON" : "PAUSED"}`;
+      ev.currentTarget.classList.toggle("active", !autoScroll);
+    });
+
+    document.getElementById("unlockResumeBtn").addEventListener("click", async () => {
+      await fetch(apiUrl("/api/v1/telemetry/resume"), { method: "POST" });
+      refreshStatusAndIncidents();
+    });
+    document.getElementById("resolveLockedBtn").addEventListener("click", async () => {
+      await fetch(apiUrl("/api/v1/telemetry/resume"), { method: "POST" });
+      refreshStatusAndIncidents();
+    });
+
+    document.getElementById("logPodFilter").addEventListener("change", () => {
+      syncSelectedPodHighlight();
+      renderLogsOrEvents();
+    });
+    document.getElementById("logSearchInput").addEventListener("input", renderLogsOrEvents);
+    document.getElementById("reconnectBtn").addEventListener("click", connectSSE);
+    document.getElementById("refreshBtn").addEventListener("click", () => {
+      refreshStatusAndIncidents();
+      fetchRecordedIncidents();
+    });
+    document.getElementById("scanNowBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("scanNowBtn");
+      btn.textContent = "Scanning...";
+      btn.disabled = true;
+      try {
+        const res = await fetch(apiUrl("/api/v1/telemetry/monitor?stateless=true"), { method: "POST" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.telemetry) renderTelemetry(data);
+          if (data.ai_response) renderAI(data.ai_response);
+        }
+        await refreshStatusAndIncidents();
+      } finally {
+        btn.textContent = "Scan Now";
+        btn.disabled = false;
+      }
+    });
+
+    setInterval(() => {
+      const ageEl = document.getElementById("heartbeatAge");
+      if (!lastEventAtMs) {
+        ageEl.textContent = "—";
+        return;
+      }
+      const sec = Math.max(0, Math.floor((Date.now() - lastEventAtMs) / 1000));
+      ageEl.textContent = sec === 0 ? "now" : `${sec}s ago`;
+    }, 1000);
+
+    connectSSE();
+    setInterval(refreshStatusAndIncidents, 6000);
+  </script>
+</body>
+
+</html>
