@@ -312,8 +312,8 @@ def policy_gate_action(
         return False, "blocked_repeat", f"Policy blocked: already tried '{sig}' without new evidence", args, sig
 
     deploy_key = f"{req_ns}/{deploy}"
-    if kind not in {"set_feature_flag", "redis_command"}:
-        cooldown_s = float(getattr(cfg, "REMEDIATION_COOLDOWN_SECONDS", 180))
+    if kind not in {"set_feature_flag", "redis_command", "kubectl_command"}:
+        cooldown_s = float(getattr(cfg, "REMEDIATION_COOLDOWN_SECONDS", 15))
         last_rem = _remediation_cooldowns.get(deploy_key, 0.0)
         now = time.monotonic()
         if cooldown_s > 0 and last_rem > 0.0 and (now - last_rem) < cooldown_s:
@@ -677,7 +677,7 @@ def execute_recommended_actions(
             deploy = str(typed.get("deployment") or "")
             deploy_key = f"{ns}/{deploy}"
 
-            if kind not in {"set_feature_flag", "redis_command"}:
+            if kind not in {"set_feature_flag", "redis_command", "kubectl_command"}:
                 in_trans, trans_msg = is_workload_in_transition(apps, v1, deploy, ns)
                 if in_trans:
                     updated.update(executed=False, execution_status="blocked_in_transition", execution_message=trans_msg)
@@ -714,7 +714,7 @@ def execute_recommended_actions(
                 if sig:
                     local_sigs.add(sig)
                 if did_exec:
-                    if kind not in {"set_feature_flag", "redis_command"}:
+                    if kind not in {"set_feature_flag", "redis_command", "kubectl_command"}:
                         _remediation_cooldowns[deploy_key] = time.monotonic()
                     logger.info("AUTO-EXECUTED [%s]: %s", kind, msg)
                 updated.update(executed=did_exec, execution_status=ex_status, execution_message=msg)

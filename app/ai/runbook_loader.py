@@ -62,6 +62,14 @@ def _build_search_corpus(watcher_result: dict, snapshot: dict) -> str:
         str(watcher_result.get("digest", "")),
         str(watcher_result.get("wake_reason", "")),
     ]
+    for p in snapshot.get("pods", []):
+        parts.append(str(p.get("name", "")))
+        for c in p.get("containers", []):
+            parts.append(f"{c.get('name', '')} {c.get('reason', '')} {c.get('last_reason', '')}")
+    if snapshot.get("app_metrics"):
+        parts.append(str(snapshot.get("app_metrics")))
+    if snapshot.get("probe"):
+        parts.append(str(snapshot.get("probe")))
     for ev in snapshot.get("events", []):
         parts.append(f"{ev.get('reason', '')} {ev.get('message', '')}")
     for log in snapshot.get("logs", []):
@@ -109,10 +117,10 @@ def fetch_runbooks(
             score += 2
             matched_on.append(f"alert_type:{alert_type}")
 
-        # 4. Grep / keyword match against logs, events, and digest
+        # 4. Grep / keyword match against logs, events, pods, and digest
         for kw in rb.keywords:
             if re.search(r"\b" + re.escape(kw) + r"\b", corpus) or kw in corpus:
-                score += 3
+                score += 6
                 matched_on.append(f"grep:{kw}")
 
         if score > 0:
