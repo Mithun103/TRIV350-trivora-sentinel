@@ -362,7 +362,7 @@ async def adaption_draft_runbook(body: AdaptionDraftRequest) -> JSONResponse:
 @router.post("/adaption/sync-dataset", summary="Export incident memory dataset to Adaption Adaptive Data")
 async def adaption_sync_dataset() -> JSONResponse:
     try:
-        res = await asyncio.to_thread(sync_incidents_dataset_to_adaption, 50)
+        res = await asyncio.to_thread(sync_incidents_dataset_to_adaption, 25)
         return JSONResponse(res)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -90,7 +90,20 @@ def record_incident(
     """Persist an analyzed incident and return its incident_id."""
     incident_id = f"inc-{uuid.uuid4().hex[:10]}"
     pods = snapshot.get("pods", [])
-    pod_name = pods[0].get("name", "unknown") if pods else "unknown"
+    pod_name = pods[0].get("name", "") if pods else ""
+    deployment = _infer_deployment(pod_name) if pod_name else ""
+    if not deployment:
+        for act in (ai_result.get("recommended_actions") or []):
+            if isinstance(act, dict):
+                dep = str((act.get("typed_args") or {}).get("deployment") or (act.get("args") or {}).get("deployment") or "").strip()
+                if dep:
+                    deployment = dep
+                    break
+    if not pod_name:
+        avail = snapshot.get("available_pods") or []
+        pod_name = str(avail[0]) if avail else (deployment or "cluster")
+    if not deployment:
+        deployment = _infer_deployment(pod_name)
     rules = [str(t.get("rule", "")) for t in watcher_result.get("triggers", []) if t.get("rule")]
 
     outcome = (
@@ -106,7 +119,7 @@ def record_incident(
         cluster=snapshot.get("cluster", ""),
         namespace=snapshot.get("namespace", "default"),
         pod=pod_name,
-        deployment=_infer_deployment(pod_name),
+        deployment=deployment,
         fingerprint=watcher_result.get("fingerprint", ""),
         alert_type=watcher_result.get("alert_type", "incident"),
         severity=watcher_result.get("severity", "warning"),
