@@ -754,7 +754,7 @@ def analyze_with_ai(
         finished_iso = _utc_iso()
 
         for a in executed:
-            if a.get("action_signature"):
+            if a.get("action_signature") and a.get("execution_status") not in {"cooldown", "blocked_in_transition"}:
                 tried_sigs.add(a["action_signature"])
             if a.get("executed") or a.get("execution_status") == "dry_run":
                 ledger["actions_used"] = int(ledger.get("actions_used", 0)) + 1

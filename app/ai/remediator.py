@@ -69,6 +69,7 @@ def get_actions_description() -> str:
             f"- patch_memory_limit(namespace, deployment, memory_mi[128..{max_mem}]): Increase container memory limit by up to 1.5x. Undo: patch_memory_limit to prior value. When to use: confirmed OOMKilled / exit code 137.",
             "- set_feature_flag(namespace, flag_name, value): Set application runtime feature flag cleanly (`SET <flag> <on|off>`).",
             "- redis_command(namespace, command): Run safe non-destructive Redis key remediation (`redis-cli SET/MSET/DEL <keys>`). Policy blocks dangerous admin ops (`FLUSHALL`, `CONFIG`, `SHUTDOWN`, etc.).",
+            "- kubectl_command(namespace, command): Execute any safe dynamic kubectl remediation command (e.g. `kubectl set env deployment/<name> KEY=VAL -n <ns>`, `kubectl set resources ...`, `kubectl scale ...`, `kubectl rollout ...`). Policy only blocks destructive ops (`delete`, `drain`, `cordon`, secrets).",
         ]
     )
 
@@ -210,8 +211,7 @@ def is_workload_in_transition(apps: k8s.AppsV1Api, v1: k8s.CoreV1Api | None, dep
     if (
         isinstance(desired, int)
         and isinstance(updated, int)
-        and isinstance(ready, int)
-        and (updated != desired or ready != desired or (isinstance(unavailable, int) and unavailable > 0))
+        and updated != desired
     ):
         return (
             True,
