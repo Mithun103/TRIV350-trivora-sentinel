@@ -5,41 +5,41 @@
 @import "tailwindcss";
 
 @theme {
-  /* Refined Obsidian Surfaces & Subtle Elevation */
-  --color-paper: #08080a;
-  --color-paper-2: #101014;
+  /* Refined Cool-Obsidian Surfaces */
+  --color-paper: #09090b;
+  --color-paper-2: #111115;
   --color-paper-3: #060608;
 
-  /* Ink & Rules */
-  --color-ink: #f1efe9;
-  --color-ink-2: #c5c1b9;
-  --color-muted: #848078;
-  --color-rule: #232226;
-  --color-rule-2: #36343a;
+  /* Crisp Neutral Slate Ink & Hairlines */
+  --color-ink: #fafafa;
+  --color-ink-2: #c8c8d0;
+  --color-muted: #8b8b96;
+  --color-rule: #222229;
+  --color-rule-2: #34343e;
 
-  /* Refined Copper Accent */
-  --color-accent: #e57a35;
-  --color-accent-hi: #f08e4e;
+  /* Copper Accent & Cool Telemetry Blue */
+  --color-accent: #f57c38;
+  --color-accent-hi: #fa9357;
   --color-accent-ink: #0a0806;
-  --color-accent-soft: #1a1410;
-  --color-focus: #f08e4e;
+  --color-accent-soft: #1b1410;
+  --color-focus: #fa9357;
 
-  /* Restrained Semantic Status (No neon glow fills) */
-  --color-cool: #7bb2f0;
-  --color-cool-soft: #111822;
+  /* Harmonized Semantic Status */
+  --color-cool: #6ca8f0;
+  --color-cool-soft: #111824;
   --color-status-ok: #5ec2a6;
   --color-status-ok-soft: #101917;
-  --color-status-warn: #d99b43;
+  --color-status-warn: #e0a346;
   --color-status-warn-soft: #18140e;
-  --color-status-crit: #e06c65;
+  --color-status-crit: #e6736c;
   --color-status-crit-soft: #1a1112;
 
-  /* Aliases for shared utilities */
+  /* Aliases */
   --color-ok: #5ec2a6;
   --color-ok-soft: #101917;
-  --color-warn: #d99b43;
+  --color-warn: #e0a346;
   --color-warn-soft: #18140e;
-  --color-bad: #e06c65;
+  --color-bad: #e6736c;
   --color-bad-soft: #1a1112;
 
   /* Typography */
@@ -67,8 +67,8 @@
   --tick: 10px;
   --tracking-display: -0.025em;
   --display-weight: 500;
-  --stretch-display: 112.5%;
-  --stretch-body: 87.5%;
+  --stretch-display: 100%;
+  --stretch-body: 100%;
 
   /* Named spacing tokens on 4px grid */
   --space-3xs: 2px;

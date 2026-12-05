@@ -164,12 +164,12 @@ export default function PodsPanel({
                   ) : (
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
                   )}
-                  <span className="measured truncate text-xs font-medium text-ink">{p.name}</span>
+                  <span className="measured truncate text-[13px] font-medium text-ink">{p.name}</span>
                   <Tag t={toneKey}>{ws}</Tag>
                   {pw.incident_id && <Tag t="active">{pw.incident_id}</Tag>}
                 </div>
 
-                <div className="measured flex flex-wrap items-center gap-4 text-[11px] text-ink-2">
+                <div className="measured flex flex-wrap items-center gap-4 text-xs text-ink-2">
                   <span>{missing ? "CPU —" : `${pm.cpu.toFixed(0)}m`}</span>
                   <span>{missing ? "MEM —" : `${pm.mem.toFixed(0)} Mi`}</span>
                   {app?.total_requests != null && (

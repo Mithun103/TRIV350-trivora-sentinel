@@ -12,7 +12,7 @@ export function Button({
   ...rest
 }) {
   const isDisabled = disabled || loading;
-  const pad = size === "sm" ? "min-h-[30px] px-2.5 text-xs" : "min-h-[36px] px-3.5 text-xs";
+  const pad = size === "sm" ? "min-h-[34px] px-3 text-[13px]" : "min-h-[38px] px-4 text-[13px]";
 
   const base =
     variant === "primary"
@@ -82,7 +82,7 @@ export function Tab({ active = false, count = null, children, className = "", ..
       type="button"
       role="tab"
       aria-selected={active}
-      className={`relative inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-1 py-3 text-xs font-medium tracking-[0.02em] transition-colors duration-[var(--dur-short)] ${
+      className={`relative inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-1 py-3.5 text-[13px] font-medium tracking-[0.01em] transition-colors duration-[var(--dur-short)] ${
         active
           ? "border-accent text-ink"
           : "border-transparent text-muted hover:text-ink-2"
@@ -116,8 +116,8 @@ export function Panel({
   if (!framed) {
     return (
       <section className={`relative min-w-0 ${className}`}>
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
-          <h2 className="display-wide text-sm font-medium tracking-[-0.01em] text-ink">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3.5">
+          <h2 className="display-wide text-[15px] font-semibold tracking-[-0.01em] text-ink">
             {title}
           </h2>
           <div className="flex flex-wrap items-center gap-2">{right}</div>
@@ -132,7 +132,7 @@ export function Panel({
       className={`relative min-w-0 overflow-hidden rounded-[var(--radius-panel)] border border-rule-2/80 bg-gradient-to-b from-[#121217] to-paper-2 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.05)] ${className}`}
     >
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-rule bg-paper-2/70 px-5 py-3.5">
-        <h2 className="display-wide text-xs font-medium tracking-[0.01em] text-ink">
+        <h2 className="display-wide text-[13px] font-semibold tracking-[0.01em] text-ink">
           {title}
         </h2>
         <div className="flex flex-wrap items-center gap-2">{right}</div>
@@ -150,7 +150,7 @@ export function Tag({ t = "muted", live = false, title, children, className = ""
   return (
     <span
       title={title}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 font-body text-[10px] font-medium uppercase leading-none tracking-[0.04em] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] ${boxTone} ${className}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 font-body text-[11px] font-medium uppercase leading-none tracking-[0.03em] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] ${boxTone} ${className}`}
     >
       <span
         className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? "bg-accent animate-pulse" : led}`}
@@ -167,14 +167,14 @@ export function StatCell({ label, value, sub, status, valueClass = "", className
     <div className={`min-w-0 px-5 py-4 ${className}`}>
       <div className="flex items-center gap-1.5">
         {led && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${led}`} aria-hidden="true" />}
-        <span className="text-[11px] uppercase tracking-[0.03em] text-muted">{label}</span>
+        <span className="text-xs font-medium tracking-[0.02em] text-muted">{label}</span>
       </div>
       <div
-        className={`display-wide mt-1.5 truncate text-xl font-medium tracking-[-0.03em] text-ink sm:text-2xl ${valueClass}`}
+        className={`display-wide mt-1.5 truncate text-2xl font-semibold tracking-[-0.03em] text-ink sm:text-[26px] ${valueClass}`}
       >
         {value}
       </div>
-      {sub && <div className="measured mt-1 truncate text-[11px] text-muted">{sub}</div>}
+      {sub && <div className="measured mt-1 truncate text-xs text-muted">{sub}</div>}
     </div>
   );
 }
@@ -182,7 +182,7 @@ export function StatCell({ label, value, sub, status, valueClass = "", className
 export function Field({ className = "", ...rest }) {
   return (
     <input
-      className={`min-h-[34px] rounded-[var(--radius-field)] border border-rule-2 bg-paper-3 px-3 font-body text-xs text-ink placeholder:text-muted transition-colors duration-[var(--dur-micro)] focus:border-accent ${className}`}
+      className={`min-h-[36px] rounded-[var(--radius-field)] border border-rule-2 bg-paper-3 px-3 font-body text-[13px] text-ink placeholder:text-muted transition-colors duration-[var(--dur-micro)] focus:border-accent ${className}`}
       {...rest}
     />
   );
@@ -191,7 +191,7 @@ export function Field({ className = "", ...rest }) {
 export function SelectField({ className = "", children, ...rest }) {
   return (
     <select
-      className={`min-h-[34px] rounded-[var(--radius-field)] border border-rule-2 bg-paper-3 px-2.5 font-body text-xs text-ink transition-colors duration-[var(--dur-micro)] focus:border-accent ${className}`}
+      className={`min-h-[36px] rounded-[var(--radius-field)] border border-rule-2 bg-paper-3 px-3 font-body text-[13px] text-ink transition-colors duration-[var(--dur-micro)] focus:border-accent ${className}`}
       {...rest}
     >
       {children}

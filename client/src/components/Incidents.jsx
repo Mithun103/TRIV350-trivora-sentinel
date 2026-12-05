@@ -130,7 +130,7 @@ export default function Incidents({ data, onEscalate, onOpenAdaption, onUpdateOu
       ) : (
         <div className="border-t border-rule">
           {/* Aligned column header */}
-          <div className="hidden grid-cols-12 items-center gap-3 border-b border-rule px-2 py-2.5 text-[10px] uppercase tracking-[0.04em] text-muted sm:grid">
+          <div className="hidden grid-cols-12 items-center gap-3 border-b border-rule px-2 py-2.5 text-[11px] font-medium uppercase tracking-[0.04em] text-muted sm:grid">
             <div className="col-span-3">Incident</div>
             <div className="col-span-2">Workload</div>
             <div className="col-span-4">Root cause</div>
@@ -160,18 +160,18 @@ export default function Incidents({ data, onEscalate, onOpenAdaption, onUpdateOu
                       ) : (
                         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
                       )}
-                      <span className="measured truncate text-xs font-medium text-ink">
+                      <span className="measured truncate text-[13px] font-medium text-ink">
                         {it.incident_id || "—"}
                       </span>
                     </div>
 
                     <div className="min-w-0 sm:col-span-2">
-                      <div className="measured truncate text-xs text-cool">
+                      <div className="measured truncate text-[13px] text-cool">
                         {it.deployment || it.pod || it.namespace || "—"}
                       </div>
                     </div>
 
-                    <div className="min-w-0 text-xs text-ink-2 sm:col-span-4">
+                    <div className="min-w-0 text-[13px] text-ink-2 sm:col-span-4">
                       <div className="truncate">{it.root_cause || "Pending diagnosis"}</div>
                     </div>
 
@@ -179,13 +179,13 @@ export default function Incidents({ data, onEscalate, onOpenAdaption, onUpdateOu
                       <Tag t={tagTone(oc)}>{oc}</Tag>
                     </div>
 
-                    <div className="measured text-[11px] text-muted sm:col-span-1 sm:text-right">
+                    <div className="measured text-xs text-muted sm:col-span-1 sm:text-right">
                       {formatTimeAgo(it.updated_at || it.created_at)}
                     </div>
                   </button>
 
                   {isOpen && (
-                    <div className="seam-well rounded-b-lg border-t border-rule px-5 py-4 text-xs">
+                    <div className="seam-well rounded-b-lg border-t border-rule px-5 py-4 text-[13px]">
                       <div className="grid gap-4 border-b border-rule pb-3.5 sm:grid-cols-4">
                         <div className="min-w-0">
                           <div className="text-[10px] uppercase tracking-[0.04em] text-muted">Target pod</div>

@@ -216,7 +216,7 @@ export default function SrePanel({ ai, aiResponse: r }) {
               )}
 
               {thinking && (
-                <div className="seam-well measured max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-rule/80 p-3 text-xs leading-relaxed text-ink-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
+                <div className="seam-well measured max-h-36 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-rule/80 p-3.5 text-[13px] leading-relaxed text-ink-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
                   <span className="text-accent">sentinel$ </span>
                   <TypedStream text={thinking} active={Boolean(ai.busy)} />
                 </div>
@@ -306,18 +306,18 @@ export default function SrePanel({ ai, aiResponse: r }) {
 
               {tab === "summary" && (
                 <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-                    <span className="measured text-ink">{r.incident_id || "—"}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                    <span className="measured font-medium text-ink">{r.incident_id || "—"}</span>
                     <span className="measured">
                       {Math.round(Number(r.confidence || 0) * 100)}% conf ·{" "}
                       {Number(r.ai_latency_ms || 0).toFixed(0)} ms
                     </span>
                   </div>
-                  <div className="break-words text-xs font-medium leading-snug text-ink">
+                  <div className="break-words text-[13px] font-medium leading-snug text-ink">
                     {r.root_cause || "—"}
                   </div>
                   {r.diagnosis && r.diagnosis !== r.root_cause && (
-                    <div className="break-words text-xs leading-relaxed text-ink-2">
+                    <div className="break-words text-[13px] leading-relaxed text-ink-2">
                       {r.diagnosis}
                     </div>
                   )}
