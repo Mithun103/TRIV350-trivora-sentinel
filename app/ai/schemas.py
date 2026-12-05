@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from pydantic import BaseModel, Field
+
 
 @dataclass(frozen=True)
 class Runbook:
@@ -61,3 +63,35 @@ class AIAnalysisResult:
     actions_history: list[dict] = field(default_factory=list)
     ai_latency_ms: float = 0.0
     error: str | None = None
+
+
+class IncidentRecord(BaseModel):
+    """Validated schema for stored incidents in MongoDB / local JSON."""
+
+    incident_id: str
+    created_at: str
+    updated_at: str
+    cluster: str = ""
+    namespace: str = "default"
+    pod: str = "unknown"
+    deployment: str = ""
+    fingerprint: str = ""
+    alert_type: str = "incident"
+    severity: str = "warning"
+    predicted_branch: str = ""
+    rules: list[str] = Field(default_factory=list)
+    runbook_used: str = ""
+    root_cause: str = ""
+    diagnosis: str = ""
+    decision: str = "assign_to_human"
+    recommended_actions: list[dict] = Field(default_factory=list)
+    recovery_status: str = ""
+    iterations_used: int = 1
+    outcome: str = "pending"
+    assigned_to: str = ""
+    assigned_at: str = ""
+    assignment_notes: str = ""
+    action_taken: str = ""
+    outcome_notes: str = ""
+    resolved_at: str = ""
+    resolved_by: str = ""  # "ai" | "escalated" | "human" | ""

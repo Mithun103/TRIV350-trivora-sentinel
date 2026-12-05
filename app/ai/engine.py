@@ -382,6 +382,16 @@ def _verify_workload_recovery(
     for sub in slices:
         pods = sub.get("pods", [])
         if not pods:
+            if not (sub.get("app_metrics") or sub.get("probe")):
+                continue
+            w_res = asdict(should_wake(sub, stateless=True))
+            active_triggers = [
+                t for t in (w_res.get("triggers") or [])
+                if str(t.get("rule", "")) not in _HISTORICAL_ONLY_RULES
+            ]
+            w_res["triggers"] = active_triggers
+            w_res["wake"] = bool(active_triggers)
+            matching_evals.append((sub, w_res))
             continue
         pname = str(pods[0].get("name", ""))
         if target_wl and _workload_root(pname) != target_wl:
@@ -424,7 +434,7 @@ def _verify_workload_recovery(
     # Report EVERY firing pod + distinct post-action live error patterns so multi-error workloads never mask issues
     bad_parts = []
     for sub, w in waking:
-        pn = sub["pods"][0].get("name", "?") if sub.get("pods") else "?"
+        pn = sub["pods"][0].get("name", "?") if sub.get("pods") else "cluster/metrics"
         rs = [t.get("rule") or t.get("detail") for t in w.get("triggers", [])]
         pats = summarize_distinct_log_patterns(sub.get("logs", []), max_patterns=3)
         pat_txt = ", ".join(f"[{p['count']}x] {p['signature'][:45]}" for p in pats)
@@ -515,6 +525,8 @@ def analyze_with_ai(
             "status": status,
             "thinking_stream": thinking_stream,
         }
+        if not thinking_stream:
+            logger.info("[AI Iter %d/%d] [%s] %s — %s", iteration, eff_max, phase.upper(), title, ev["detail"][:200])
         if ledger is not None:
             max_insp = int(getattr(cfg, "MAX_INSPECTIONS_PER_INCIDENT", 12))
             max_act = int(getattr(cfg, "MAX_ACTIONS_PER_INCIDENT", 6))
@@ -684,10 +696,10 @@ def analyze_with_ai(
                 pass
 
         thinking_summary = _extract_thinking(final_text) or proposal["diagnosis"] or str(watcher_result.get("wake_reason") or "")
-        if not proposal["root_cause"]:
-            proposal["root_cause"] = thinking_summary[:200]
         if not proposal["diagnosis"]:
             proposal["diagnosis"] = thinking_summary
+        if not proposal["root_cause"]:
+            proposal["root_cause"] = (proposal["diagnosis"] or str(watcher_result.get("wake_reason") or "") or thinking_summary)[:400]
         if proposal["facts"]:
             ledger["facts"] = (list(ledger.get("facts") or []) + proposal["facts"])[-25:]
         if proposal["hypotheses"]:
@@ -796,8 +808,14 @@ def analyze_with_ai(
         pods = state["snapshot"].get("pods", [])
         target_pod = str(pods[0].get("name", "")) if pods else ""
         target_wl = _workload_root(target_pod)
-        ns = str(state["snapshot"].get("namespace") or getattr(cfg, "K8S_NAMESPACE", None) or cfg.EKS_NAMESPACE)
         last_actions = state.get("last_actions") or []
+        if not target_wl:
+            for act_item in last_actions:
+                dep = str((act_item.get("args") or {}).get("deployment") or "").strip()
+                if dep:
+                    target_wl = dep
+                    break
+        ns = str(state["snapshot"].get("namespace") or getattr(cfg, "K8S_NAMESPACE", None) or cfg.EKS_NAMESPACE)
         did_rollout = any(a.get("executed") and str(a.get("action", "")).lower() in _ROLLOUT_ACTIONS for a in last_actions)
 
         if wait_s > 0 and not close_req and not getattr(cfg, "MOCK_MODE", False):
@@ -853,6 +871,14 @@ def analyze_with_ai(
         ledger["error_delta"] = delta
         if curr_patterns:
             ledger["baseline_patterns"] = curr_patterns
+
+        if not recovered and close_req:
+            rem_trigs = sub_w.get("triggers") or []
+            all_ready = all(p.get("ready") for p in (sub_snap.get("pods") or []))
+            only_warnings = bool(rem_trigs) and all(str(t.get("severity", "")).lower() == "warning" for t in rem_trigs)
+            if all_ready and only_warnings:
+                recovered = True
+                summary = f"Verified pods Ready=True with only warning-level signals ({summary})"
 
         if recovered:
             if close_req and str(state.get("proposal", {}).get("summary_for_human") or "").strip():
@@ -918,13 +944,14 @@ def analyze_with_ai(
         rec_status = str(state.get("recovery_status") or "")
         proposal = state.get("proposal") or {}
         used_mitigation = any(str(a.get("action_class", "")).lower() in {"mitigation", "buys_time"} for a in hist if a.get("executed") or a.get("execution_status") == "dry_run")
+        has_fix = any(str(a.get("action_class", "")).lower() == "fix" for a in hist if a.get("executed") or a.get("execution_status") == "dry_run")
 
         if rec_status == "recovered":
-            close_status = "mitigated" if (used_mitigation or proposal.get("close_status") == "mitigated") else "resolved"
+            close_status = "mitigated" if (proposal.get("close_status") == "mitigated" or (used_mitigation and not has_fix)) else "resolved"
             final_rec = "mitigated" if close_status == "mitigated" else "resolved"
         elif proposal.get("decision") == "close" and rec_status != "unrecoverable":
             # AI verified cluster recovery directly (healthy initial state or mock/dry-run close)
-            close_status = "mitigated" if (used_mitigation or proposal.get("close_status") == "mitigated") else "resolved"
+            close_status = "mitigated" if (proposal.get("close_status") == "mitigated" or (used_mitigation and not has_fix)) else "resolved"
             final_rec = close_status
         elif hist and all(a.get("execution_status") == "dry_run" for a in hist):
             close_status = "mitigated" if used_mitigation else "resolved"
@@ -1038,6 +1065,46 @@ def analyze_with_ai(
             actions_history=hist,
             ai_latency_ms=round((time.perf_counter() - start) * 1000.0, 2),
         )
+        try:
+            from app.services.incident_memory import record_incident
+
+            outcome = "resolved" if close_status == "resolved" else ("mitigated" if close_status == "mitigated" else "escalated")
+            inc_payload = {
+                "runbook_used": result.runbook_used,
+                "root_cause": result.root_cause,
+                "diagnosis": result.diagnosis,
+                "decision": result.decision,
+                "recommended_actions": result.recommended_actions,
+                "recovery_status": result.recovery_status,
+                "iterations_used": result.iterations_used,
+                "outcome": outcome,
+                "action_taken": executed_names[0] if executed_names else "",
+            }
+            persisted_id = record_incident(
+                snapshot=snapshot,
+                watcher_result=watcher_result,
+                ai_result=inc_payload,
+            )
+            result.incident_id = persisted_id
+            if outcome == "escalated":
+                try:
+                    from app.services.slack_notifier import send_slack_escalation
+
+                    pods = snapshot.get("pods", [])
+                    trigs = watcher_result.get("triggers") or []
+                    trig_res = str(trigs[0].get("resource") or "") if trigs else ""
+                    pod_lbl = (pods[0].get("name") if pods else "") or trig_res or str(watcher_result.get("scope") or "cluster")
+                    send_slack_escalation({
+                        **inc_payload,
+                        "incident_id": persisted_id,
+                        "namespace": snapshot.get("namespace", "default"),
+                        "pod": pod_lbl,
+                        "severity": watcher_result.get("severity", "high"),
+                    })
+                except Exception as slack_exc:
+                    logger.warning("Slack escalation notify skipped: %s", slack_exc)
+        except Exception as rec_exc:
+            logger.warning("Failed to persist incident to incident_memory: %s", rec_exc)
     except Exception as exc:
         logger.exception("Bedrock AI analysis failed: %s", exc)
         emit("done", "AI Loop Error", str(exc), status="fail")

@@ -254,6 +254,26 @@ BEDROCK_TOOL_CONFIG: dict = {
                 },
             }
         },
+        {
+            "toolSpec": {
+                "name": "lookup_runbook",
+                "description": (
+                    "Optional: look up an SRE runbook by ID (e.g. 'RB-003') or keyword/symptom query "
+                    "(e.g. 'CrashLoopBackOff', 'db pool', 'oom'). Call only when you want runbook guidance."
+                ),
+                "inputSchema": {
+                    "json": {
+                        "type": "object",
+                        "properties": {
+                            "runbook_id": {"type": "string", "description": "Optional runbook ID like RB-003"},
+                            "query": {"type": "string", "description": "Optional symptom/keyword to search"},
+                            "reason": {"type": "string", "description": "Why looking up a runbook"},
+                        },
+                        "required": ["reason"],
+                    }
+                },
+            }
+        },
     ]
 }
 
@@ -803,10 +823,18 @@ def _run_flexible_kubectl_inspect(
     if verb == "exec":
         if "redis-cli" not in clean:
             return {"live": True, "data_available": False, "error": "Policy blocked: inspect exec only permits read-only redis-cli"}
-        target_tok = next((t.lower() for t in clean[: clean.index("redis-cli")] if "redis" in t.lower()), "")
-        if not target_tok:
-            return {"live": True, "data_available": False, "error": "Policy blocked: read-only exec allowed only on redis"}
-        r_args = clean[clean.index("redis-cli") + 1 :]
+        raw_r_args = clean[clean.index("redis-cli") + 1 :]
+        # Strip optional `-h <host>` if AI ran `exec deploy/shop-service -- redis-cli -h redis ...`
+        r_args: list[str] = []
+        skip_next = False
+        for tok in raw_r_args:
+            if skip_next:
+                skip_next = False
+                continue
+            if tok == "-h":
+                skip_next = True
+                continue
+            r_args.append(tok)
         if not r_args or r_args[0].upper() not in _READONLY_REDIS_CMDS:
             return {"live": True, "data_available": False, "error": f"Policy blocked: redis-cli command must be read-only {sorted(_READONLY_REDIS_CMDS)}"}
         pods = v1.list_namespaced_pod(namespace=ns, _request_timeout=_TIMEOUT).items or []
@@ -1219,6 +1247,52 @@ def execute_inspect_tool(
     snapshot: dict,
 ) -> tuple[InspectCommandRecord, str]:
     """Run real read-only K8s inspect tools when live, or snapshot mock mode when MOCK_MODE=true."""
+    if tool_name == "lookup_runbook":
+        from app.ai.runbook_loader import load_runbooks
+
+        rb_id = str(tool_input.get("runbook_id") or "").strip().lower()
+        query = str(tool_input.get("query") or "").strip().lower()
+        reason = str(tool_input.get("reason") or "Lookup runbook")
+        books = load_runbooks()
+        matches = []
+        for rb in books:
+            if rb_id and rb.id.lower() == rb_id:
+                matches = [rb]
+                break
+            if query and (
+                query in rb.title.lower()
+                or query in rb.content.lower()
+                or any(query in kw for kw in rb.keywords)
+            ):
+                matches.append(rb)
+        if not matches:
+            payload = {
+                "available_runbooks": [{"id": b.id, "title": b.title} for b in books],
+                "matched": [],
+            }
+        else:
+            payload = {
+                "matched": [
+                    {
+                        "id": b.id,
+                        "title": b.title,
+                        "auto_actions": b.auto_actions,
+                        "escalate_when": b.escalate_when,
+                        "content": b.content[:1400],
+                    }
+                    for b in matches[:2]
+                ]
+            }
+        out = json.dumps(payload, indent=2)
+        rec = InspectCommandRecord(
+            tool_name="lookup_runbook",
+            command=f"lookup_runbook(id={rb_id or '-'}, query={query or '-'})",
+            reason=reason,
+            output_preview=out[:300],
+            executed=True,
+        )
+        return rec, out
+
     if getattr(cfg, "MOCK_MODE", False):
         return execute_inspect_placeholder(tool_name, tool_input, snapshot)
     return _execute_inspect_live(tool_name, tool_input, snapshot)

@@ -97,7 +97,10 @@ def _build_converse_kwargs(
         "system": [{"text": system_prompt}],
         "inferenceConfig": {
             "maxTokens": max(cfg.BEDROCK_MAX_TOKENS, 4096),
-            "temperature": cfg.BEDROCK_TEMPERATURE,
+            "temperature": 1.0,
+        },
+        "additionalModelRequestFields": {
+            "thinking": {"type": "enabled", "budget_tokens": 1024}
         },
     }
     effective_tc = tool_config or _fallback_tool_config_from_messages(messages)
