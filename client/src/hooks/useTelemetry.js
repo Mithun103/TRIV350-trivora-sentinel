@@ -70,13 +70,15 @@ export function useTelemetry() {
         if (p.ai_response) setAiResponse(p.ai_response);
     }, []);
 
-    const fetchIncidents = useCallback(async () => {
+    const fetchIncidents = useCallback(async (limit = 100) => {
         try {
-            const r = await fetch(url("/api/v1/telemetry/incidents?limit=25"));
-            if (!r.ok) return;
+            const r = await fetch(url(`/api/v1/telemetry/incidents?limit=${limit}`));
+            if (!r.ok) return [];
             const d = await r.json();
-            setIncidents({ items: d.incidents || [], backend: d.backend || "memory" });
-        } catch { return; }
+            const items = d.incidents || [];
+            setIncidents({ items, backend: d.backend || "memory" });
+            return items;
+        } catch { return []; }
     }, [url]);
 
     const refresh = useCallback(async () => {
@@ -183,6 +185,18 @@ export function useTelemetry() {
         await Promise.all([fetchIncidents(), refresh()]);
     };
 
+    const deleteIncident = async (incidentId) => {
+        const r = await fetch(url(`/api/v1/telemetry/incidents/${encodeURIComponent(incidentId)}`), {
+            method: "DELETE",
+        });
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        pushNotice("ok", `Removed ${incidentId}`);
+        await Promise.all([fetchIncidents(), refresh()]);
+    };
+
     const saveRunbook = async (rbPayload) => {
         const r = await fetch(url("/api/v1/telemetry/runbooks"), {
             method: "POST",
@@ -199,28 +213,18 @@ export function useTelemetry() {
         return d;
     };
 
-    const fetchRunbooks = useCallback(async () => {
-        const r = await fetch(url("/api/v1/telemetry/runbooks"));
-        if (!r.ok) {
-            const err = await r.json().catch(() => ({}));
-            throw new Error(err.detail || `HTTP ${r.status}`);
-        }
-        const d = await r.json();
-        return d.runbooks || [];
-    }, [url]);
-
-    const ingestRunbookToAdaption = async (filename) => {
-        const r = await fetch(url("/api/v1/telemetry/adaption/ingest-runbook"), {
+    const ingestIncidentToAdaption = async (incidentId, convertedData = "") => {
+        const r = await fetch(url("/api/v1/telemetry/adaption/ingest-incident"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ filename }),
+            body: JSON.stringify({ incident_id: incidentId, converted_data: convertedData }),
         });
         if (!r.ok) {
             const err = await r.json().catch(() => ({}));
             throw new Error(err.detail || `HTTP ${r.status}`);
         }
         const d = await r.json();
-        pushNotice("ok", `Ingested ${d.filename} (1 record) to Adaption dataset ${d.dataset_id}`);
+        pushNotice("ok", `Ingested ${d.incident_id} (1 record) to Adaption dataset ${d.dataset_id}`);
         return d;
     };
 
@@ -263,6 +267,6 @@ export function useTelemetry() {
         base, setBase, conn, lastEventAt, payload, tel: payload?.telemetry || {}, podWatchers: payload?.pod_watchers || [],
         status, ai, aiResponse, incidents, history, scanning, notice, setNotice, monitoredPods,
         connect, refresh, fetchIncidents, resume, resolveAndResume, assignIncident, updateIncidentOutcome,
-        escalateIncident, saveRunbook, fetchRunbooks, ingestRunbookToAdaption, setMonitoredPods, scanNow
+        escalateIncident, deleteIncident, saveRunbook, ingestIncidentToAdaption, setMonitoredPods, scanNow
     };
 }

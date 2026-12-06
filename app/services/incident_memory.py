@@ -134,10 +134,20 @@ def record_incident(
         iterations_used=int(ai_result.get("iterations_used") or 1),
         outcome=outcome,
         action_taken=str(ai_result.get("action_taken") or ""),
+        assigned_to=str(ai_result.get("assigned_to") or ""),
         resolved_at=now if outcome in {"resolved", "escalated_resolved"} else "",
         resolved_by=(
-            "ai" if outcome == "resolved"
-            else ("human" if outcome == "escalated_resolved" else ("escalated" if ai_result.get("decision") == "assign_to_human" else ""))
+            "ai"
+            if outcome == "resolved"
+            else (
+                "human"
+                if outcome == "escalated_resolved"
+                else (
+                    "escalated"
+                    if outcome == "escalated" or ai_result.get("decision") == "assign_to_human"
+                    else ""
+                )
+            )
         ),
     ).model_dump()
 
@@ -195,6 +205,22 @@ def update_incident_outcome(
         return _apply_local_update(incident_id, lambda rec: rec.update(updates))
 
 
+def delete_incident(incident_id: str) -> bool:
+    """Delete a single incident record by incident_id."""
+    with _mem_lock:
+        col = _get_mongo_collection()
+        if col is not None:
+            res = col.delete_one({"incident_id": incident_id})
+            return bool(res.deleted_count)
+
+        records = _read_local_records()
+        kept = [rec for rec in records if rec.get("incident_id") != incident_id]
+        if len(kept) == len(records):
+            return False
+        _write_local_records(kept)
+        return True
+
+
 def escalate_incident(
     incident_id: str,
     *,
@@ -220,6 +246,22 @@ def escalate_incident(
             col.update_one({"incident_id": incident_id}, {"$set": updates})
             return col.find_one({"incident_id": incident_id}, {"_id": 0})
         return _apply_local_update(incident_id, lambda rec: rec.update(updates))
+
+
+def delete_incident(incident_id: str) -> bool:
+    """Delete a single incident record by incident_id."""
+    with _mem_lock:
+        col = _get_mongo_collection()
+        if col is not None:
+            res = col.delete_one({"incident_id": incident_id})
+            return bool(res.deleted_count)
+
+        records = _read_local_records()
+        kept = [rec for rec in records if rec.get("incident_id") != incident_id]
+        if len(kept) == len(records):
+            return False
+        _write_local_records(kept)
+        return True
 
 
 def assign_incident(

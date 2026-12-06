@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Send, BookPlus, CheckCircle2, RotateCcw } from "lucide-react";
+import { ChevronDown, ChevronRight, Send, BookPlus, CheckCircle2, RotateCcw, Trash2 } from "lucide-react";
 import { Panel, Tag, Button, Field } from "./ui";
 import { tagTone, formatTimeAgo } from "../lib/utils";
 
@@ -8,13 +8,12 @@ const FILTERS = [
   { id: "escalated", label: "Escalated" },
   { id: "open", label: "Open" },
   { id: "resolved", label: "Resolved" },
-  { id: "mitigated", label: "Mitigated" },
 ];
 
 const OPEN_SET = new Set(["pending", "assigned", "mitigated", "escalated"]);
 const RESOLVED_SET = new Set(["resolved", "escalated_resolved"]);
 
-export default function Incidents({ data, onEscalate, onAuthorRunbook, onUpdateOutcome }) {
+export default function Incidents({ data, onEscalate, onAuthorRunbook, onUpdateOutcome, onDelete }) {
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState("");
@@ -43,7 +42,6 @@ export default function Incidents({ data, onEscalate, onAuthorRunbook, onUpdateO
       if (filter === "escalated" && oc !== "escalated" && it.resolved_by !== "escalated") return false;
       if (filter === "open" && !OPEN_SET.has(oc)) return false;
       if (filter === "resolved" && !RESOLVED_SET.has(oc)) return false;
-      if (filter === "mitigated" && oc !== "mitigated") return false;
       if (!q) return true;
       const hay = `${it.incident_id || ""} ${it.pod || ""} ${it.deployment || ""} ${it.root_cause || ""} ${it.predicted_branch || ""}`.toLowerCase();
       return hay.includes(q);
@@ -73,6 +71,19 @@ export default function Incidents({ data, onEscalate, onAuthorRunbook, onUpdateO
     setRowErr("");
     try {
       await onUpdateOutcome(incId, outcome, `Marked ${outcome} from dashboard`);
+    } catch (e) {
+      setRowErr(e.message);
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const handleDelete = async (incId) => {
+    if (!onDelete) return;
+    setBusyId(incId);
+    setRowErr("");
+    try {
+      await onDelete(incId);
     } catch (e) {
       setRowErr(e.message);
     } finally {
@@ -143,6 +154,8 @@ export default function Incidents({ data, onEscalate, onAuthorRunbook, onUpdateO
               const id = it.incident_id || `row-${idx}`;
               const isOpen = expandedId === id;
               const oc = String(it.outcome || "pending").toLowerCase();
+              const isHumanResolved = oc === "escalated_resolved" || it.resolved_by === "human";
+              const canManualResolve = oc !== "resolved" && !isHumanResolved;
               const isActive = OPEN_SET.has(oc) || oc === "recurred" || oc === "failed";
               const actions = it.recommended_actions || [];
 
@@ -262,28 +275,43 @@ export default function Incidents({ data, onEscalate, onAuthorRunbook, onUpdateO
                                 <span>Author Runbook</span>
                               </Button>
                             )}
+                            {onDelete && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                loading={busyId === id}
+                                onClick={() => handleDelete(id)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5 text-status-crit" aria-hidden="true" />
+                                <span>Remove</span>
+                              </Button>
+                            )}
                           </div>
 
-                          {onUpdateOutcome && isActive && (
+                          {onUpdateOutcome && (canManualResolve || isActive) && (
                             <div className="flex flex-wrap items-center gap-2">
-                              <Button
-                                variant="primary"
-                                size="sm"
-                                loading={busyId === id}
-                                onClick={() => handleOutcome(id, "escalated_resolved")}
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Mark resolved</span>
-                              </Button>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                loading={busyId === id}
-                                onClick={() => handleOutcome(id, "recurred")}
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Recurred</span>
-                              </Button>
+                              {canManualResolve && (
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  loading={busyId === id}
+                                  onClick={() => handleOutcome(id, "escalated_resolved")}
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Mark resolved</span>
+                                </Button>
+                              )}
+                              {isActive && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  loading={busyId === id}
+                                  onClick={() => handleOutcome(id, "recurred")}
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Recurred</span>
+                                </Button>
+                              )}
                             </div>
                           )}
                         </div>

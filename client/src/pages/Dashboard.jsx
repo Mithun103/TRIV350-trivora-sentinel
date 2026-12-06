@@ -138,6 +138,7 @@ export default function Dashboard() {
                       onEscalate={t.escalateIncident}
                       onAuthorRunbook={openRunbook}
                       onUpdateOutcome={t.updateIncidentOutcome}
+                      onDelete={t.deleteIncident}
                     />
                   )}
                 </motion.div>
@@ -154,9 +155,9 @@ export default function Dashboard() {
           key={adaptionOpen ? "adaption-open" : "adaption-closed"}
           open={adaptionOpen}
           onClose={() => setAdaptionOpen(false)}
-          onFetchRunbooks={t.fetchRunbooks}
-          onIngestRunbook={t.ingestRunbookToAdaption}
-          onGoToIncidents={() => setView("incidents")}
+          incidents={t.incidents.items}
+          onFetchAllIncidents={t.fetchIncidents}
+          onIngestIncident={t.ingestIncidentToAdaption}
         />
 
         <RunbookModal

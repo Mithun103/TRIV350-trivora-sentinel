@@ -247,7 +247,7 @@ def sync_incident_state(incident_doc: dict | None) -> None:
                     _latest_payload["locked_scope"] = None
                     _latest_payload["locked_incident_id"] = None
                     _notify_sse()
-    elif outcome in {"pending", "assigned"}:
+    elif outcome in {"pending", "assigned", "escalated"}:
         updated = False
         for cache in (_open_incidents, _open_workload_incidents):
             for v in cache.values():
@@ -340,7 +340,7 @@ def _enqueue_for_ai(snapshot_dict: dict, watcher_dict: dict) -> bool:
         pending_ttl = float(getattr(cfg, "PENDING_INCIDENT_COOLDOWN_S", 600))
         pending_fresh = open_outcome == "assigned" or (opened_at == 0.0) or ((time.time() - opened_at) < pending_ttl)
         same_issue = (fp == open_fp) or (bool(branch) and branch == open_branch) or (rank >= open_rank)
-        if open_outcome in {"pending", "assigned"} and pending_fresh and same_issue and rank >= open_rank:
+        if open_outcome in {"pending", "assigned", "escalated"} and pending_fresh and same_issue and rank >= open_rank:
             _status["ai_open_incident_skipped"] += 1
             logger.debug(
                 "Skipping AI enqueue — open incident %s (outcome=%s, assigned_to=%s) active for %s",
@@ -732,7 +732,7 @@ async def _ai_worker_loop() -> None:
                             "rank": entry["rank"],
                             "severity": sev,
                             "branch": branch,
-                            "outcome": "mitigated" if close_st == "mitigated" else "pending",
+                            "outcome": "escalated" if close_st != "resolved" else "pending",
                             "assigned_to": "",
                             "opened_at": time.time(),
                         }

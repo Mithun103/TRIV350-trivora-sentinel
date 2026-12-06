@@ -15,9 +15,9 @@ from pydantic import BaseModel
 import app.config as cfg
 from app.ai import analyze_with_ai
 from app.ai.runbook_loader import RUNBOOKS_DIR, list_runbook_files
-from app.services.adaption_service import ingest_runbook_to_adaption
+from app.services.adaption_service import ingest_incident_to_adaption, ingest_runbook_to_adaption
 from app.services.eks_service import collect
-from app.services.incident_memory import assign_incident, escalate_incident, list_incidents, update_incident_outcome
+from app.services.incident_memory import assign_incident, delete_incident, escalate_incident, list_incidents, update_incident_outcome
 from app.services.monitor_worker import (
     get_latest_payload,
     get_monitor_status,
@@ -189,7 +189,7 @@ class AssignRequest(BaseModel):
 
 @router.get("/incidents", summary="List stored incident memory & outcomes")
 async def get_incidents(
-    limit: int = Query(default=20, ge=1, le=100),
+    limit: int = Query(default=50, ge=1, le=200),
 ) -> JSONResponse:
     """Return recent stored incidents from MongoDB (or local JSON fallback)."""
     backend, items = await asyncio.to_thread(list_incidents, limit)
@@ -235,6 +235,16 @@ async def set_incident_outcome(
         action_taken=body.action_taken,
         notes=body.notes,
     )
+
+
+@router.delete("/incidents/{incident_id}", summary="Remove an incident record from incident memory")
+async def remove_incident(incident_id: str) -> JSONResponse:
+    """Delete an incident record without altering monitor human-resolution state."""
+    deleted = await asyncio.to_thread(delete_incident, incident_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Incident {incident_id!r} not found")
+    sync_incident_state({"incident_id": incident_id, "outcome": "failed"})
+    return JSONResponse({"deleted": True, "incident_id": incident_id})
 
 
 class EscalateRequest(BaseModel):
@@ -288,7 +298,7 @@ class RunbookCreateRequest(BaseModel):
     keywords: list[str] = []
     auto_actions: list[str] = []
     content: str
-    mark_resolved: bool = True
+    mark_resolved: bool = False
 
 
 @router.get("/runbooks", summary="List incident-converted Markdown runbooks in data/runbooks")
@@ -339,19 +349,26 @@ async def create_runbook_md(body: RunbookCreateRequest) -> JSONResponse:
     md_text = f"---\n{yaml.safe_dump(frontmatter, sort_keys=False).strip()}\n---\n\n# {rb_id}: {title}\n\n{content}\n"
     (rb_dir / filename).write_text(md_text, encoding="utf-8")
 
-    updated_inc = None
-    if body.incident_id and body.mark_resolved:
-        updated_inc = await asyncio.to_thread(
-            update_incident_outcome,
-            body.incident_id,
-            outcome="escalated_resolved",
-            notes=f"Runbook {rb_id} ({filename}) documented and saved",
-            resolved_by="human",
-        )
-        if updated_inc:
-            sync_incident_state(updated_inc)
+    # Authoring a runbook never auto-resolves an incident as 'human'; human must click Mark resolved explicitly.
+    return JSONResponse({"runbook_id": rb_id, "filename": filename, "incident": None})
 
-    return JSONResponse({"runbook_id": rb_id, "filename": filename, "incident": updated_inc})
+
+class AdaptionIngestIncidentRequest(BaseModel):
+    incident_id: str
+    converted_data: str = ""
+
+
+@router.post("/adaption/ingest-incident", summary="Convert and ingest one clicked incident into Adaption Adaptive Data")
+async def adaption_ingest_incident(body: AdaptionIngestIncidentRequest) -> JSONResponse:
+    try:
+        res = await asyncio.to_thread(ingest_incident_to_adaption, body.incident_id, body.converted_data)
+        return JSONResponse(res)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Adaption Adaptive Data error: {exc}") from exc
 
 
 class AdaptionIngestRequest(BaseModel):

@@ -35,7 +35,6 @@ export default function RunbookModal({
   const [title, setTitle] = useState(seed.title);
   const [keywords, setKeywords] = useState(seed.keywords);
   const [content, setContent] = useState(seed.content);
-  const [markResolved, setMarkResolved] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
@@ -70,7 +69,7 @@ export default function RunbookModal({
           .map((s) => s.trim())
           .filter(Boolean),
         content: content.trim(),
-        mark_resolved: Boolean(incId && markResolved),
+        mark_resolved: false,
       });
       setStatusMsg(`Saved ${rbRes.filename} (${rbRes.runbook_id}) to data/runbooks/`);
     } catch (e) {
@@ -200,21 +199,11 @@ export default function RunbookModal({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
-                {incId ? (
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-ink-2">
-                    <input
-                      type="checkbox"
-                      checked={markResolved}
-                      onChange={(e) => setMarkResolved(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-[var(--color-accent)]"
-                    />
-                    <span>Mark {incId} resolved after saving</span>
-                  </label>
-                ) : (
-                  <span className="measured text-xs text-muted">
-                    Writes locally to data/runbooks/RB-XXX.md
-                  </span>
-                )}
+                <span className="measured text-xs text-muted">
+                  {incId
+                    ? `Writes data/runbooks/RB-XXX.md (${incId} stays unchanged until Resolve clicked)`
+                    : "Writes locally to data/runbooks/RB-XXX.md"}
+                </span>
                 <Button variant="primary" size="sm" loading={busy} onClick={handleSave}>
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Save Runbook .md</span>

@@ -1025,6 +1025,49 @@ def analyze_with_ai(
         "thought_trace": [],
     }
 
+    def _persist_and_notify(analysis: AIAnalysisResult, outcome: str, action_taken: str = "") -> None:
+        try:
+            from app.services.incident_memory import record_incident
+
+            target_channel = str(getattr(cfg, "SLACK_CHANNEL", None) or "#incidents").strip()
+            inc_payload = {
+                "runbook_used": analysis.runbook_used,
+                "root_cause": analysis.root_cause,
+                "diagnosis": analysis.diagnosis,
+                "decision": analysis.decision,
+                "recommended_actions": analysis.recommended_actions,
+                "recovery_status": analysis.recovery_status,
+                "iterations_used": analysis.iterations_used,
+                "outcome": outcome,
+                "action_taken": action_taken,
+                "assigned_to": target_channel if outcome == "escalated" else "",
+            }
+            persisted_id = record_incident(
+                snapshot=snapshot,
+                watcher_result=watcher_result,
+                ai_result=inc_payload,
+            )
+            analysis.incident_id = persisted_id
+            if outcome == "escalated":
+                try:
+                    from app.services.slack_notifier import send_slack_escalation
+
+                    pods = snapshot.get("pods", [])
+                    trigs = watcher_result.get("triggers") or []
+                    trig_res = str(trigs[0].get("resource") or "") if trigs else ""
+                    pod_lbl = (pods[0].get("name") if pods else "") or trig_res or str(watcher_result.get("scope") or "cluster")
+                    send_slack_escalation({
+                        **inc_payload,
+                        "incident_id": persisted_id,
+                        "namespace": snapshot.get("namespace", "default"),
+                        "pod": pod_lbl,
+                        "severity": watcher_result.get("severity", "high"),
+                    })
+                except Exception as slack_exc:
+                    logger.warning("Slack escalation notify skipped: %s", slack_exc)
+        except Exception as rec_exc:
+            logger.warning("Failed to persist incident to incident_memory: %s", rec_exc)
+
     try:
         final_state = compiled.invoke(initial_state, config={"recursion_limit": 40})
         proposal = final_state.get("proposal") or {}
@@ -1065,46 +1108,9 @@ def analyze_with_ai(
             actions_history=hist,
             ai_latency_ms=round((time.perf_counter() - start) * 1000.0, 2),
         )
-        try:
-            from app.services.incident_memory import record_incident
-
-            outcome = "resolved" if close_status == "resolved" else ("mitigated" if close_status == "mitigated" else "escalated")
-            inc_payload = {
-                "runbook_used": result.runbook_used,
-                "root_cause": result.root_cause,
-                "diagnosis": result.diagnosis,
-                "decision": result.decision,
-                "recommended_actions": result.recommended_actions,
-                "recovery_status": result.recovery_status,
-                "iterations_used": result.iterations_used,
-                "outcome": outcome,
-                "action_taken": executed_names[0] if executed_names else "",
-            }
-            persisted_id = record_incident(
-                snapshot=snapshot,
-                watcher_result=watcher_result,
-                ai_result=inc_payload,
-            )
-            result.incident_id = persisted_id
-            if outcome == "escalated":
-                try:
-                    from app.services.slack_notifier import send_slack_escalation
-
-                    pods = snapshot.get("pods", [])
-                    trigs = watcher_result.get("triggers") or []
-                    trig_res = str(trigs[0].get("resource") or "") if trigs else ""
-                    pod_lbl = (pods[0].get("name") if pods else "") or trig_res or str(watcher_result.get("scope") or "cluster")
-                    send_slack_escalation({
-                        **inc_payload,
-                        "incident_id": persisted_id,
-                        "namespace": snapshot.get("namespace", "default"),
-                        "pod": pod_lbl,
-                        "severity": watcher_result.get("severity", "high"),
-                    })
-                except Exception as slack_exc:
-                    logger.warning("Slack escalation notify skipped: %s", slack_exc)
-        except Exception as rec_exc:
-            logger.warning("Failed to persist incident to incident_memory: %s", rec_exc)
+        # If not verified resolved by AI (and no human clicked resolve yet), it is only escalation -> Slack.
+        persisted_outcome = "resolved" if close_status == "resolved" else "escalated"
+        _persist_and_notify(result, persisted_outcome, executed_names[0] if executed_names else "")
     except Exception as exc:
         logger.exception("Bedrock AI analysis failed: %s", exc)
         emit("done", "AI Loop Error", str(exc), status="fail")
@@ -1112,8 +1118,12 @@ def analyze_with_ai(
             status="error",
             model_id=model_id,
             region=region,
+            incident_id=f"inc-{uuid.uuid4().hex[:10]}",
             runbooks_consulted=runbooks_summary,
             memory_used=memory_summary,
+            root_cause=f"AI SRE analysis failed: {str(exc)[:180]}",
+            diagnosis=str(exc),
+            runbook_used=runbooks_summary[0]["id"] if runbooks_summary else "none",
             decision="assign_to_human",
             human_escalation={"needed": True, "priority": "P2", "summary": "AI SRE loop failed", "reason": str(exc), "suggested_steps": []},
             recovery_status="unrecoverable",
@@ -1121,6 +1131,7 @@ def analyze_with_ai(
             ai_latency_ms=round((time.perf_counter() - start) * 1000.0, 2),
             error=str(exc),
         )
+        _persist_and_notify(result, "escalated")
 
     _print_console_report(result)
     return result
