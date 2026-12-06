@@ -415,26 +415,16 @@ def save_adaption_dataset_to_runbook(
             raise ValueError("Selected row has no prompt or completion content.")
         first_line = (p0.splitlines()[0] if p0 else ds_name).strip()
         clean_title = str(title or "").strip() or (first_line[:68] + ("..." if len(first_line) > 68 else ""))
-        md_body = (
-            f"## Scenario Prompt\n{p0 or 'Cloud Computing SRE Scenario'}\n\n"
-            f"## AI-Generated Remediation Playbook\n{c0 or p0}"
-        )
+        md_body = f"## Scenario Prompt\n{p0}\n\n{c0}" if (p0 and c0) else (c0 or p0)
     else:
         selected_rows = []
-        sections: list[str] = [
-            f"## Source\nGenerated via Adaption AI (`{detail.get('kind') or 'invented'}`, `technology.cloud_computing`) "
-            f"from dataset `{ds_name}` (`{clean_id}`)."
-        ]
+        sections: list[str] = []
         for idx, row in enumerate(rows[:10], start=1):
             p, c = _row_prompt_completion(row)
             if not (p or c):
                 continue
             selected_rows.append((idx, row))
-            sections.append(
-                f"## Scenario {idx}\n"
-                f"**Prompt:** {p or 'N/A'}\n\n"
-                f"{c}"
-            )
+            sections.append(f"## Scenario {idx}\n**Prompt:** {p}\n\n{c}" if p else c)
         if not selected_rows:
             raise ValueError("Dataset rows contain no usable prompt or completion text.")
         clean_title = str(title or "").strip() or f"Cloud SRE Playbook — {ds_name}"
@@ -446,11 +436,11 @@ def save_adaption_dataset_to_runbook(
         "resource_pressure",
         "container_crash",
     ]
-    seed_keywords = ["cloud_computing", "adaption_invent"]
-    if inc:
-        for k in (inc.get("deployment"), inc.get("pod"), inc.get("namespace")):
-            if k:
-                seed_keywords.append(str(k))
+    seed_keywords = [
+        str(k)
+        for k in ((inc.get("deployment"), inc.get("pod"), inc.get("namespace")) if inc else ())
+        if k
+    ]
 
     saved = save_runbook_markdown(
         title=clean_title,

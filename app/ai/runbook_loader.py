@@ -119,46 +119,6 @@ def get_runbook_file(filename: str, runbooks_dir: Path | None = None) -> dict:
     return _serialize_runbook_file(_resolve_runbook_path(filename, runbooks_dir))
 
 
-_SRE_KEYWORD_PATTERNS: tuple[tuple[str, str], ...] = (
-    ("503", r"\b503\b"),
-    ("502", r"\b502\b"),
-    ("500", r"\b500\b"),
-    ("504", r"\b504\b"),
-    ("429", r"\b429\b"),
-    ("connection refused", r"connection\s+refused"),
-    ("timeout", r"timed?\s*out|timeout"),
-    ("oomkilled", r"oom\s*killed|exit\s+code\s+137"),
-    ("crashloopbackoff", r"crashloopbackoff"),
-    ("backoff", r"back-?off"),
-    ("api-service", r"api-service"),
-    ("loadgen", r"loadgen"),
-    ("db_pool", r"db[_ ]?pool|connection\s+pool"),
-    ("cpu", r"\bcpu\b|throttl"),
-    ("memory", r"\bmemory\b|\brss\b"),
-    ("latency", r"latency|slow"),
-    ("probe", r"liveness|readiness|probe"),
-    ("rollout", r"rollout|deployment|replica"),
-    ("autoscaling", r"autoscal|\bhpa\b"),
-    ("dns", r"\bdns\b|coredns"),
-)
-
-
-def extract_sre_keywords(text: str, extra: list[str] | None = None, *, limit: int = 12) -> list[str]:
-    """Extract lowercase Kubernetes/Cloud SRE matching keywords from runbook text."""
-    seen: list[str] = []
-    for raw in extra or []:
-        tok = str(raw or "").strip().lower()
-        if tok and tok not in seen:
-            seen.append(tok)
-    lowered = str(text or "").lower()
-    for label, pattern in _SRE_KEYWORD_PATTERNS:
-        if len(seen) >= limit:
-            break
-        if label not in seen and re.search(pattern, lowered):
-            seen.append(label)
-    return seen[:limit]
-
-
 def save_runbook_markdown(
     *,
     title: str,
@@ -207,7 +167,7 @@ def save_runbook_markdown(
         "container_crash",
         "resource_pressure",
     ]
-    clean_keywords = extract_sre_keywords(f"{clean_title}\n{clean_content}", keywords)
+    clean_keywords = list(dict.fromkeys(str(k).strip().lower() for k in (keywords or []) if str(k).strip()))
     clean_actions = [str(a).strip() for a in (auto_actions or []) if str(a).strip()] or ["kubectl_command"]
     clean_escalate = [str(e).strip() for e in (escalate_when or []) if str(e).strip()] or [
         "Cause persists after applying documented remediation"
@@ -301,6 +261,21 @@ def fetch_runbooks(
             if re.search(r"\b" + re.escape(kw) + r"\b", corpus) or kw in corpus:
                 score += 6
                 matched_on.append(f"grep:{kw}")
+        if not rb.keywords:
+            hay = f"{rb.title}\n{rb.content}".lower()
+            corpus_terms = {
+                tok
+                for tok in re.findall(r"[a-z0-9][a-z0-9._-]{2,}", corpus)
+                if tok not in {"error", "warning", "failed", "status", "default", "namespace", "kubectl"}
+            }
+            content_hits = 0
+            for term in sorted(corpus_terms):
+                if term in hay:
+                    score += 2
+                    content_hits += 1
+                    matched_on.append(f"content:{term}")
+                    if content_hits >= 5:
+                        break
 
         # 5. Penalize runbooks written specifically for a different workload (e.g. shop-service vs api-service)
         pod_names_str = " ".join(str(p.get("name", "")).lower() for p in snapshot.get("pods", []))
