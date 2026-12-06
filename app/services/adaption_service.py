@@ -221,6 +221,7 @@ def get_adaption_dataset_detail(dataset_id: str) -> dict:
     eval_sum = getattr(ds, "evaluation_summary", None)
     err_data = getattr(ds, "error_data", None)
     ds_name = str(getattr(ds, "name", "") or "untitled")
+    ds_kind = str(getattr(ds, "kind", "") or "")
 
     rows: list[dict[str, str]] = []
     preview_note = ""
@@ -233,7 +234,9 @@ def get_adaption_dataset_detail(dataset_id: str) -> dict:
         rows = [dict(r) for r in itertools.islice(reader, 25)]
     except Exception as dl_exc:
         msg = str(dl_exc)
-        if "422" in msg or "No run has started" in msg or ds_name == "Invented dataset":
+        if ds_kind == "invented" or ds_name == "Invented dataset":
+            preview_note = "Adaption workspace invented dataset (created outside SENTINEL). Switch filter to SENTINEL to hide workspace drafts."
+        elif "422" in msg or "No run has started" in msg:
             preview_note = "Uploaded to Adaption Labs (awaiting adaptation run). Click Start Adapt Run to process rows."
         else:
             preview_note = f"Row download unavailable ({msg[:110]})"
