@@ -1,59 +1,86 @@
-# SENTINEL
+<p align="center">
+  <img src="docs/hero-banner.svg" alt="SENTINEL Autonomous Cloud SRE Control Plane" width="100%" />
+</p>
 
-Kubernetes SRE monitoring and bounded remediation service: deterministic telemetry gating, a LangGraph + Amazon Bedrock reasoning loop grounded in Markdown runbooks, automatic Slack escalation, and single-incident dataset ingestion to Adaption Labs.
+<p align="center">
+  <code>Python 3.11+</code> · <code>FastAPI</code> · <code>LangGraph + Amazon Bedrock</code> · <code>React 19 + Vite</code> · <code>MongoDB</code> · <code>Slack</code> · <code>Adaption Labs</code>
+</p>
 
----
+**SENTINEL** is an autonomous **Cloud SRE control plane**. It separates sub-millisecond deterministic telemetry gating from bounded AI incident investigation, enforcing hard mutation policy guardrails, automatic Slack escalation, human-only resolution approval, and single-incident dataset feedback.
 
-## Architecture
-
-```mermaid
-flowchart LR
-    K8S["Kubernetes Cluster (EKS / EC2 K3s / Mock)"] -->|pods, logs, metrics, events, probe| COL["eks_service.collect()"]
-    COL --> WG["watcher.should_wake() (sub-ms rule & trend gate)"]
-    WG -->|healthy| MW["monitor_worker (background loop)"]
-    WG -->|wake=True| Q["PriorityQueue + Single-Incident Lock"]
-    Q --> AI["ai.engine (LangGraph + Bedrock)"]
-    RB["data/runbooks/RB-*.md"] -->|top_k=2 metadata + grep| AI
-    IM[("MongoDB / JSON incident_memory")] <-->|history & outcomes| AI
-    AI -->|policy-gated actions| REM["remediator (K8s API / Redis exec)"]
-    REM --> K8S
-    AI -->|outcome=escalated| SLK["slack_notifier (Bot API / Webhook)"]
-    MW -->|SSE /api/v1/telemetry/stream| UI["React + Vite Dashboard (client/)"]
-    UI -->|Mark resolved / Author .md / Remove| API["FastAPI (/api/v1/telemetry)"]
-    UI -->|1 clicked incident| AD["adaption_service (Adaptive Data)"]
-    API --> IM
-    API --> RB
-```
+Today's active compute adapter targets **Kubernetes (`AWS EKS`, `EC2 K3s`, and `kubeconfig`), HTTP service probes, and Redis runtime flags**, behind a decoupled `Snapshot -> Gate -> Orchestrator -> Grounded Agent -> Policy Executor -> Human/Learning` architecture designed for multi-provider cloud reliability.
 
 ---
 
-## Remediation & Escalation Lifecycle
+## Cloud SRE Control Plane Architecture
+
+<p align="center">
+  <img src="docs/cloud-sre-architecture.svg" alt="SENTINEL Vertical Cloud SRE Architecture" width="880" />
+</p>
+
+<details>
+<summary>Mermaid Architecture Spec (vertical flowchart TD)</summary>
 
 ```mermaid
 flowchart TD
-    O["1. observe_think: inspect live pods, logs, probe & runbooks"] --> P{"2. policy_act: action approved?"}
-    P -->|yes| X["Execute typed action via K8s API or Redis stream"]
-    P -->|no / close| V["3. verify_observe: re-collect telemetry after settle window"]
-    X --> V
-    V -->|degraded & budget left| O
-    V -->|recovered or budget exhausted| F["4. finalize"]
-
-    F -->|"verified resolved"| AR["outcome: resolved (resolved_by: ai)"]
-    F -->|"unresolved / mitigated / error"| ES["outcome: escalated (resolved_by: escalated)"]
-    ES --> SLACK["Auto-send send_slack_escalation()"]
-    ES -->|"Human clicks Mark resolved"| HR["outcome: escalated_resolved (resolved_by: human)"]
+    CLOUD["01. Cloud Runtime Targets (AWS EKS / EC2 K3s / HTTP Probes / Redis)"] --> COL["02. Telemetry Collector (eks_service.collect -> Snapshot)"]
+    COL --> GATE["03. Deterministic Signal Gate (watcher.should_wake, sub-ms)"]
+    GATE -->|"healthy: zero LLM cost"| UI["07. FastAPI Control Plane + React 19 Observatory (SSE)"]
+    GATE -->|"wake=True"| ORCH["04. Serialized Orchestrator (PriorityQueue + Single-Incident Lock)"]
+    ORCH --> AGENT["05. Agentic SRE Loop (LangGraph + Amazon Bedrock Converse)"]
+    RB["Markdown Runbooks (data/runbooks/RB-*.md)"] -->|"Top-K metadata + grep"| AGENT
+    GUARD["Policy Guardrails (remediator.py)"] -->|"allowlist + caps + NS lock"| AGENT
+    AGENT -->|"outcome: resolved (ai)"| MEM["06a. Incident Memory (MongoDB / JSON fallback)"]
+    AGENT -->|"unresolved / mitigated / error"| SLACK["06b. Auto Escalation + Slack Alert (manual resolve required)"]
+    MEM --> UI
+    SLACK --> UI
+    UI -->|"1 clicked incident"| ADAPT["06c. Adaption Labs (1-row Adaptive Data CSV ingest)"]
 ```
 
-- **Human-only manual resolution:** Authoring a `.md` runbook (`POST /api/v1/telemetry/runbooks`) writes `data/runbooks/RB-XXX-*.md` with `source_incident` lineage and leaves the incident untouched. `resolved_by="human"` (`escalated_resolved`) is set only when an operator clicks **Mark resolved** or **Resolve and resume**.
-- **Escalation guarantee:** Any AI run that does not reach `close_status == "resolved"` (including partial mitigations and loop errors) records `outcome="escalated"` and posts to Slack.
-- **Adaption Labs ingestion:** **Adaption Sync** lists recorded incidents and converts one selected incident at a time into a single-row dataset entry (`POST /api/v1/telemetry/adaption/ingest-incident`).
+</details>
+
+### Architectural Planes & Active v1 Adapters
+
+| Cloud SRE Plane | Responsibility | Current Adapter (`v1`) |
+|---|---|---|
+| **Telemetry Collector** | Normalize cluster/service signals into a provider-agnostic `Snapshot` | `AWS EKS`, `EC2 K3s`, `kubeconfig`, HTTP probe, `/metrics` (`eks_service.py`) |
+| **Deterministic Signal Gate** | Filter steady-state noise via thresholds, 3-poll trends, hysteresis & deduplication | `watcher.should_wake()` (`app/watcher/engine.py`) |
+| **Workload Orchestrator** | Rank wakes by severity, coalesce sibling alerts, hold single-incident lock | `monitor_worker.py` (`asyncio.PriorityQueue`, single-process) |
+| **Grounded Agent Engine** | Diagnose root cause and run bounded remediations + quiet-window verification | `LangGraph` + `Amazon Bedrock Converse` (`app/ai/engine.py`) |
+| **Runbook Corpus** | Score incident context against versioned Markdown playbooks dynamically per wake | `data/runbooks/RB-*.md` (`runbook_loader.py`, YAML frontmatter + grep) |
+| **Policy Guardrails** | Block destructive ops, enforce namespace boundary, cap scale/memory, tag self-changes | `inspect_tools.py` & `remediator.py` (`K8s API` + `Redis exec`) |
+| **Memory & Human Ops** | Persist incident provenance, auto-page Slack on escalation, enforce human click resolve | `MongoDB` / JSON + `Slack Bot/Webhook` (`incident_memory.py`, `slack_notifier.py`) |
+| **Continuous Learning** | Convert any selected incident into a curated single-row training record | `Adaption Labs` Adaptive Data (`adaption_service.py`) |
 
 ---
 
-## Policy Guardrails
+## Bounded Agent Loop & Human Resolution Contract
 
-- **Inspect (`app/ai/inspect_tools.py`):** Single-namespace enforcement, blocked shell metacharacters, blocked write verbs, secret value redaction (metadata names only), and read-only Redis inspection.
-- **Remediate (`app/ai/remediator.py`):** Allowlisted actions (`rollout_restart`, `scale_deployment`, `rollout_undo`, `patch_memory_limit`, `set_feature_flag`, `redis_command`, `kubectl_command`), destructive-verb/flag blocklist (`delete`, `drain`, `cordon`, `FLUSHALL`), max replica/memory caps, per-incident action budget, and self-change cooldown annotations (`sentinel.io/*`).
+<p align="center">
+  <img src="docs/sre-lifecycle.svg" alt="SENTINEL Vertical Agent Loop and Escalation Lifecycle" width="880" />
+</p>
+
+<details>
+<summary>Mermaid Lifecycle Spec (vertical flowchart TD)</summary>
+
+```mermaid
+flowchart TD
+    S1["1. observe_think: inspect live telemetry + RB-*.md + avoid/proven memory"] --> S2["2. policy_act: validate allowlist, caps & NS scope -> mutate"]
+    S2 --> S3["3. verify_observe: wait settle window -> re-check logs, probe & readiness"]
+    S3 -->|"still degraded & iter budget left"| S1
+    S3 -->|"recovered or budget exhausted"| S4["4. finalize()"]
+    S4 -->|"verified healthy"| AI["outcome: resolved (resolved_by: ai)"]
+    S4 -->|"unresolved / mitigated / error"| ESC["outcome: escalated (resolved_by: escalated) -> send_slack_escalation()"]
+    ESC -->|"human clicks Mark resolved"| HUM["outcome: escalated_resolved (resolved_by: human)"]
+    AI --> LEARN["Author RB-XXX.md / Ingest 1 incident row to Adaption"]
+    ESC --> LEARN
+```
+
+</details>
+
+- **Manual-only human resolution:** Saving a custom runbook (`POST /api/v1/telemetry/runbooks`) records `source_incident` lineage without altering incident status; `resolved_by="human"` (`escalated_resolved`) is written only when an operator clicks **Mark resolved** or **Resolve and resume**.
+- **Zero silent drops on escalation:** Any AI run that ends without verified recovery (`unresolved`, `mitigated`, or agent error) records `outcome="escalated"` and triggers `send_slack_escalation()`.
+- **Single-incident dataset curation:** **Adaption Sync** lists recorded incidents and uploads one selected incident at a time (`1` Markdown-formatted trajectory row).
 
 ---
 
@@ -62,26 +89,28 @@ flowchart TD
 ### Prerequisites
 
 - Python `>=3.11` with [`uv`](https://docs.astral.sh/uv/)
-- Node.js + npm (to build `client/dist/`)
-- Optional: MongoDB (`MONGO_URI`), Amazon Bedrock credentials, Kubernetes access (`K3S_*` / `KUBECONFIG_PATH` / EKS IAM), Slack webhook or bot token, Adaption API key
+- Node.js `>=20` + npm (to compile `client/dist/`, which is gitignored)
+- Optional: MongoDB (`MONGO_URI`), Amazon Bedrock key/IAM, live Kubernetes (`K3S_*`, `KUBECONFIG_PATH`, or `EKS`), Slack credentials, Adaption API key
 
-### Setup & Run
+### Local Setup
 
 ```bash
-# 1. Install Python dependencies
+# 1. Install backend dependencies
 uv sync
 
-# 2. Configure environment
+# 2. Configure environment (defaults to MOCK_MODE=true for local simulation)
 cp .env.example .env
 
-# 3. Build frontend assets (required — client/dist/ is not tracked in Git)
+# 3. Build frontend static bundle into client/dist/
 cd client && npm ci && npm run build && cd ..
 
-# 4. Start backend + UI (http://127.0.0.1:8000)
+# 4. Launch FastAPI + Observatory UI (http://localhost:8000)
 uv run sentinel
 ```
 
-For EC2 / external hosts behind a reverse proxy or Security Group (always keep `--workers 1` so the in-memory watcher lock stays single-process):
+### Server / EC2 Run
+
+Run with a single Uvicorn worker (`--workers 1`) so the in-memory `SINGLE_INCIDENT_LOCK` and background monitor remain serialized:
 
 ```bash
 uv run uvicorn app.app:app --host 0.0.0.0 --port 8000 --workers 1
@@ -93,29 +122,31 @@ uv run uvicorn app.app:app --host 0.0.0.0 --port 8000 --workers 1
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `MOCK_MODE` | Simulate telemetry locally (`true`) or query live cluster (`false`) | `true` |
-| `K8S_PROVIDER` | `auto`, `k3s`, `kubeconfig`, or `eks` | `auto` |
-| `K8S_NAMESPACE` | Scoped namespace monitored and mutated by SENTINEL | `default` |
-| `K3S_API_SERVER`, `K3S_BEARER_TOKEN` | Direct EC2 K3s API server and bearer token | unset |
-| `KUBECONFIG_PATH` | Path to kubeconfig file when using `kubeconfig` mode | unset |
-| `AWS_BEARER_TOKEN_BEDROCK` | Amazon Bedrock API key (or use standard `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) | unset |
-| `BEDROCK_MODEL_ID` | Bedrock Converse model ID | `us.anthropic.claude-3-5-sonnet-20241022-v2:0` |
-| `MONGO_URI`, `MONGO_DATABASE` | MongoDB incident store (falls back to `data/incident_memory.json`) | `mongodb://localhost:27017`, `sentinel` |
-| `SLACK_WEBHOOK_URL` / `SLACK_BOT_TOKEN` | Slack destination for automatic & manual escalations | unset |
+| `MOCK_MODE` | Simulate cluster telemetry (`true`) or connect to live infrastructure (`false`) | `true` |
+| `K8S_PROVIDER` | Compute adapter selector: `auto`, `k3s`, `kubeconfig`, or `eks` | `auto` |
+| `K8S_NAMESPACE` | Single namespace boundary enforced for reads and remediations | `default` |
+| `K3S_API_SERVER`, `K3S_BEARER_TOKEN` | EC2 K3s API URL and bearer token (`K3S_CA_CERT_B64` optional) | unset |
+| `KUBECONFIG_PATH` | Path to kubeconfig when using `kubeconfig` mode | unset |
+| `PROBE_URL` | HTTP endpoint probed for latency and status telemetry | unset |
+| `AWS_BEARER_TOKEN_BEDROCK` | Bedrock API bearer token (alternative to IAM keys) | unset |
+| `BEDROCK_MODEL_ID` | Amazon Bedrock Converse model identifier | `us.anthropic.claude-3-5-sonnet-20241022-v2:0` |
+| `MONGO_URI`, `MONGO_DATABASE` | MongoDB incident store (graceful `data/incident_memory.json` fallback) | `mongodb://localhost:27017`, `sentinel` |
+| `SLACK_WEBHOOK_URL` / `SLACK_BOT_TOKEN` | Slack destination for automatic and manual escalations | unset |
 | `ADAPTION_API_KEY` | Adaption Labs SDK key for single-incident Adaptive Data ingest | unset |
 
 ---
 
-## API Surface (`/api/v1/telemetry`)
+## Control Plane API (`/api/v1/telemetry`)
 
-| Method & Path | Purpose |
+| Endpoint | Purpose |
 |---|---|
-| `GET /stream` | Live SSE telemetry, pod watcher statuses, and AI reasoning ticks |
-| `GET /status`, `POST /monitor`, `POST /resume` | Background worker state, stateless scan, and lock release |
-| `GET /incidents`, `DELETE /incidents/{id}` | List or delete stored incident records |
-| `POST /incidents/{id}/outcome`, `/assign`, `/escalate` | Manual human resolution (`escalated_resolved`), assignment, or Slack escalation |
-| `GET /runbooks`, `POST /runbooks` | List incident-converted `.md` runbooks or write `data/runbooks/RB-XXX.md` |
-| `POST /adaption/ingest-incident` | Convert one clicked incident into Markdown and upload a 1-row Adaptive Data CSV |
+| `GET /stream` | Continuous SSE stream of cluster snapshots, pod states, and live AI trace steps |
+| `GET /status`, `POST /monitor`, `POST /resume` | Background worker telemetry, on-demand stateless scan, and lock release |
+| `GET /incidents`, `DELETE /incidents/{id}` | Query incident ledger or remove an incident record |
+| `POST /incidents/{id}/outcome`, `/assign`, `/escalate` | Manual resolution (`escalated_resolved`), assignee tracking, or Slack escalation |
+| `GET /monitored-pods`, `POST /monitored-pods` | Restrict background monitoring to checked workloads (`null` watches all) |
+| `GET /runbooks`, `POST /runbooks` | List incident-converted `.md` playbooks or save `data/runbooks/RB-XXX.md` |
+| `POST /adaption/ingest-incident` | Convert one clicked incident into Markdown and upload a 1-row CSV dataset |
 
 ---
 
@@ -123,24 +154,25 @@ uv run uvicorn app.app:app --host 0.0.0.0 --port 8000 --workers 1
 
 ```text
 app/
-  ai/           LangGraph engine, Bedrock client, prompts, inspect tools, remediator, runbook loader
-  api/          FastAPI router and /api/v1/telemetry controller
-  core/         MongoDB connection lifecycle
-  services/     K8s/EKS/K3s collector, pod metrics, monitor worker, incident memory, Slack, Adaption
-  watcher/      Stateful <1ms trigger & trend detector
-client/         React 19 + Vite + Tailwind v4 + Framer Motion dashboard
-data/runbooks/  Markdown SRE runbooks (YAML frontmatter + remediation playbooks)
-tests/          Watcher and pipeline tests
+  ai/           LangGraph SRE loop, Bedrock client, prompts, inspect tools, policy remediator, runbook loader
+  api/          FastAPI router & /api/v1/telemetry REST/SSE controller
+  core/         MongoDB client & lifecycle
+  services/     EKS/K3s telemetry collector, pod metrics, monitor worker, incident memory, Slack, Adaption
+  watcher/      Sub-millisecond rule & trend wake gate
+client/         React 19 + Vite + Tailwind v4 + Framer Motion UI
+data/runbooks/  Markdown SRE playbooks (YAML frontmatter + remediation steps)
+docs/           Animated SVG architecture & lifecycle diagrams
+tests/          Watcher and AI pipeline test suites
 ```
 
 ---
 
-## Checks
+## Verification
 
 ```bash
 # Frontend lint & production bundle
 cd client && npm run lint && npm run build
 
-# Watcher unit suite
+# Watcher rules & trend tests
 uv run python tests/test_watcher.py
 ```
