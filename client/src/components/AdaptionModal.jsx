@@ -13,19 +13,25 @@ const PROMPT_TEMPLATES = [
     name: "k8s-503-db-pool-runbook",
     label: "503 & DB pool exhaustion",
     prompt:
-      "Cloud Computing & Kubernetes SRE incidents involving upstream HTTP 503 overload, database connection pool saturation, retry storms, and safe pod/flag remediation runbooks.",
+      "Kubernetes & Cloud Computing SRE alerts for upstream HTTP 503 overload, connection pool exhaustion, and retry storms. Output production-ready SENTINEL Markdown (.md) runbooks with Root Cause, read-only kubectl inspection steps, safe non-destructive remediation steps, verification SLOs, and escalation criteria.",
   },
   {
     name: "k8s-oomkilled-memory-runbook",
     label: "OOMKilled & memory limits",
     prompt:
-      "Kubernetes container OOMKilled (exit 137) and CrashLoopBackOff diagnostics, memory leak triage, resource limit tuning, and verification steps in production clusters.",
+      "Kubernetes container OOMKilled (exit 137) and CrashLoopBackOff incidents under memory pressure. Output directly usable Markdown (.md) SRE runbooks covering kubectl describe/logs inspection, safe resource limit tuning or rollout recovery, verification metrics, and escalation conditions.",
   },
   {
     name: "k8s-canary-rollout-undo",
     label: "Canary regression & rollback",
     prompt:
-      "Cloud SRE deployment regression after canary release causing elevated latency and 5xx errors, kubectl rollout undo playbooks, and readiness probe verification.",
+      "Cloud SRE deployment regression after canary releases causing elevated latency and 5xx errors. Output ready-to-use Markdown (.md) runbooks with rollout history checks, reversible kubectl rollout undo / scaling steps, probe verification, and human escalation rules.",
+  },
+  {
+    name: "k8s-coredns-networking-runbook",
+    label: "CoreDNS & cloud networking",
+    prompt:
+      "EKS/Kubernetes CoreDNS lookup timeouts, conntrack exhaustion, ingress 502/504 errors, and VPC networking drops. Output ready-to-save Markdown (.md) SRE runbooks with read-only diagnostic commands, safe mitigation actions, recovery verification, and escalation boundaries.",
   },
 ];
 
@@ -39,11 +45,11 @@ function buildInventPromptDraft(inc) {
   const rc = inc.root_cause || "Service degradation";
   const diag = inc.diagnosis || rc;
   return (
-    `Generate Cloud Computing & Kubernetes SRE training scenarios and Markdown remediation runbooks ` +
-    `modeled after incident ${id} on ${ns}/${target} (branch=${branch}, triggers=${rules}).\n\n` +
+    `Generate Cloud Computing & Kubernetes SRE alert-to-runbook pairs modeled after ${id} ` +
+    `(${ns}/${target}, branch=${branch}, triggers=${rules}).\n\n` +
     `Root cause context: ${rc}\n` +
     `Diagnosis signals: ${diag}\n\n` +
-    `Include symptom identification, read-only kubectl inspection commands, safe step-by-step mitigation commands, and recovery verification checks.`
+    `Write each completion directly as a structured SENTINEL Markdown (.md) runbook so it can be saved straight into data/runbooks/.`
   );
 }
 
@@ -154,7 +160,7 @@ export default function AdaptionModal({
       } catch {
         // Best-effort polling while Adaption finishes generating rows.
       }
-    }, 4500);
+    }, 12000);
     return () => clearInterval(timer);
   }, [open, selectedDsId, dsDetail?.status, dsDetail?.name]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -294,10 +300,8 @@ export default function AdaptionModal({
     setStatusMsg("");
     try {
       const saved = await onSaveDatasetRunbook(selectedDataset.dataset_id, { rowIndex });
-      const kws = (saved.keywords || []).slice(0, 6).join(", ");
-      setStatusMsg(
-        `Saved ${saved.filename} (${saved.runbook_id}) to data/runbooks/ · Keywords: ${kws || "cloud_computing"}`
-      );
+      const dest = saved.storage === "mongodb" ? "MongoDB" : "data/runbooks/";
+      setStatusMsg(`Saved ${saved.filename} (${saved.runbook_id}) to ${dest}`);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -381,7 +385,7 @@ export default function AdaptionModal({
                     <Tag t="info">{sentinelDatasets.length} synced</Tag>
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
-                    Invent synthetic Cloud SRE datasets (technology.cloud_computing) and save AI rows to data/runbooks/
+                    Invent synthetic Cloud SRE datasets (technology.cloud_computing) and save AI playbooks to MongoDB
                   </p>
                 </div>
               </div>

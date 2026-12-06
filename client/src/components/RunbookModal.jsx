@@ -71,7 +71,8 @@ export default function RunbookModal({
         content: content.trim(),
         mark_resolved: false,
       });
-      setStatusMsg(`Saved ${rbRes.filename} (${rbRes.runbook_id}) to data/runbooks/`);
+      const dest = rbRes.storage === "mongodb" ? "MongoDB" : "data/runbooks/";
+      setStatusMsg(`Saved ${rbRes.filename} (${rbRes.runbook_id}) to ${dest}`);
     } catch (e) {
       setError(e.message);
     } finally {

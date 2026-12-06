@@ -329,7 +329,14 @@ async def create_runbook_md(body: RunbookCreateRequest) -> JSONResponse:
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    return JSONResponse({"runbook_id": saved["runbook_id"], "filename": saved["filename"], "incident": None})
+    return JSONResponse(
+        {
+            "runbook_id": saved["runbook_id"],
+            "filename": saved["filename"],
+            "storage": saved.get("storage", "disk"),
+            "incident": None,
+        }
+    )
 
 
 async def _run_adaption_call(fn, *args, **kwargs) -> JSONResponse:

@@ -208,7 +208,8 @@ export function useTelemetry() {
             throw new Error(err.detail || `HTTP ${r.status}`);
         }
         const d = await r.json();
-        pushNotice("ok", `Saved ${d.filename} (${d.runbook_id})`);
+        const dest = d.storage === "mongodb" ? "MongoDB" : "data/runbooks/";
+        pushNotice("ok", `Saved ${d.filename} (${d.runbook_id}) to ${dest}`);
         await Promise.all([fetchIncidents(), refresh()]);
         return d;
     };
@@ -287,7 +288,8 @@ export function useTelemetry() {
             throw new Error(err.detail || `HTTP ${r.status}`);
         }
         const d = await r.json();
-        pushNotice("ok", `Saved ${d.filename} (${d.runbook_id}) to data/runbooks/`);
+        const dest = d.storage === "mongodb" ? "MongoDB" : "data/runbooks/";
+        pushNotice("ok", `Saved ${d.filename} (${d.runbook_id}) to ${dest}`);
         return d;
     };
 

@@ -101,32 +101,49 @@ def _format_incident_as_markdown(inc: dict) -> str:
     )
 
 
+_RUNBOOK_INVENT_SPEC = (
+    "Output format for each synthetic training example:\n"
+    "- Prompt: Realistic Cloud Computing / Kubernetes production alert telemetry snapshot "
+    "(namespace, workload/pod, HTTP 5xx/latency/resource metrics, log error bursts, and K8s warning events).\n"
+    "- Completion: Complete, ready-to-save SENTINEL SRE Markdown Runbook (.md) with these exact sections:\n"
+    "  # <Concise Runbook Title>\n"
+    "  ## Root Cause & Symptoms\n"
+    "  ## Inspection Steps (read-only kubectl describe/logs/rollout history/get deployment checks)\n"
+    "  ## Guaranteed Remediation Steps (numbered, single-step reversible fixes: rollout restart/undo, scale, resource limits, set env, or Redis SET/DEL; NO delete/drain/cordon/arbitrary bash)\n"
+    "  ## Verify (objective healthy targets: Ready=True, 0 5xx bursts, latency < threshold, 0 OOMKills)\n"
+    "  ## Escalate When (human-only boundaries such as managed DB outage, expired secrets/credentials, or cloud quota exhaustion)"
+)
+
+
 def _build_invent_prompt(*, inc: dict | None = None, user_prompt: str = "") -> str:
-    """Build a Cloud Computing SRE synthesis prompt for Adaption datasets.invent."""
+    """Build a Cloud Computing SRE synthesis prompt so Adaption Invent generates drop-in .md runbooks."""
     custom = str(user_prompt or "").strip()
-    sre_guidance = (
-        "Generate realistic Cloud Computing & Kubernetes SRE incident prompts and actionable Markdown "
-        "remediation runbooks with Root Cause, read-only kubectl/telemetry inspection steps, safe "
-        "remediation commands, and health verification criteria."
-    )
     if inc:
+        inc_id = str(inc.get("incident_id") or "")
         ns = str(inc.get("namespace") or "default")
         workload = str(inc.get("deployment") or inc.get("pod") or "unknown")
         branch = str(inc.get("predicted_branch") or "incident")
         rules = ", ".join(inc.get("rules") or []) or "none"
         root_cause = str(inc.get("root_cause") or "")
         diagnosis = str(inc.get("diagnosis") or "")
-        context = (
-            f"Seed Cloud SRE incident ({inc.get('incident_id', '')}): "
-            f"namespace={ns}, workload={workload}, branch={branch}, triggers={rules}. "
-            f"RootCause={root_cause}. Diagnosis={diagnosis}."
-        )
-        return f"{sre_guidance}\n\n{context}" + (f"\n\nOperator instructions:\n{custom}" if custom else "")
+
+        parts: list[str] = []
+        if custom:
+            parts.append(custom)
+        if not custom or (inc_id and inc_id not in custom):
+            parts.append(
+                f"Seed Cloud SRE incident ({inc_id}): namespace={ns}, workload={workload}, "
+                f"branch={branch}, triggers={rules}. RootCause={root_cause}. Diagnosis={diagnosis}."
+            )
+        if "## Guaranteed Remediation Steps" not in custom:
+            parts.append(_RUNBOOK_INVENT_SPEC)
+        return "\n\n".join(parts)
+
     if not custom:
         raise ValueError("dataset_prompt or incident_id is required")
-    if "runbook" in custom.lower() or "kubernetes" in custom.lower() or "sre" in custom.lower():
-        return f"{custom}\n\n{sre_guidance}"
-    return f"{sre_guidance}\n\nTopic focus:\n{custom}"
+    if "## Guaranteed Remediation Steps" in custom:
+        return custom
+    return f"Domain focus: {custom}\n\n{_RUNBOOK_INVENT_SPEC}"
 
 
 def _derive_invent_name(*, name: str = "", incident_id: str = "", dataset_prompt: str = "") -> str:
@@ -242,7 +259,7 @@ def ingest_runbook_to_adaption(filename: str) -> dict:
             "filename": str(rb["filename"]),
             "title": str(rb["title"]),
             "prompt": prompt,
-            "ideal_response": str(rb["raw_markdown"]),
+            "ideal_response": str(rb.get("content") or rb.get("raw_markdown") or ""),
         },
     )
     return {
@@ -301,12 +318,11 @@ def get_adaption_dataset_detail(dataset_id: str) -> dict:
 
     rows: list[dict[str, str]] = []
     preview_note = ""
-    raw_csv = ""
     try:
         resp = client.datasets.download(clean_id, file_format="csv")
         raw_bytes = resp.read() if hasattr(resp, "read") else bytes(resp)
-        raw_csv = raw_bytes.decode("utf-8", errors="replace")
-        reader = csv.DictReader(io.StringIO(raw_csv))
+        csv_text = raw_bytes.decode("utf-8", errors="replace")
+        reader = csv.DictReader(io.StringIO(csv_text))
         rows = [dict(r) for r in itertools.islice(reader, 25)]
     except Exception as dl_exc:
         msg = str(dl_exc)
@@ -314,7 +330,7 @@ def get_adaption_dataset_detail(dataset_id: str) -> dict:
             preview_note = "Adaption workspace draft (created outside SENTINEL). Switch filter to SENTINEL to hide workspace drafts."
         elif ds_kind == "invented":
             if ds_status in ("pending", "running"):
-                preview_note = "Adaption Invent AI (technology.cloud_computing) is generating synthetic rows — wait a few seconds for completion."
+                preview_note = "Adaption Invent AI (technology.cloud_computing) is running on Adaption servers — batch jobs usually take several minutes."
             else:
                 preview_note = f"Adaption Invent dataset status is '{ds_status}'."
         elif "422" in msg or "No run has started" in msg:
@@ -331,7 +347,7 @@ def get_adaption_dataset_detail(dataset_id: str) -> dict:
         elif ds_name.startswith("RB-"):
             try:
                 rb_doc = get_runbook_file(f"{ds_name}.md")
-                local_preview = str(rb_doc.get("raw_markdown") or "")
+                local_preview = str(rb_doc.get("content") or rb_doc.get("raw_markdown") or "")
             except Exception:
                 pass
 
@@ -346,7 +362,6 @@ def get_adaption_dataset_detail(dataset_id: str) -> dict:
         "evaluation_summary": eval_sum.model_dump() if hasattr(eval_sum, "model_dump") else None,
         "error_message": getattr(err_data, "message", "") if err_data else "",
         "rows": rows,
-        "raw_csv": raw_csv[:12000],
         "local_preview": local_preview,
         "preview_note": preview_note,
     }
@@ -413,9 +428,12 @@ def save_adaption_dataset_to_runbook(
         p0, c0 = _row_prompt_completion(rows[row_index])
         if not (p0 or c0):
             raise ValueError("Selected row has no prompt or completion content.")
-        first_line = (p0.splitlines()[0] if p0 else ds_name).strip()
+        h1_match = re.match(r"^(?:---\s*\r?\n.*?\r?\n---\s*\r?\n)?#\s+([^\r\n]+)", c0.lstrip(), re.DOTALL)
+        first_line = (h1_match.group(1) if h1_match else (p0.splitlines()[0] if p0 else ds_name)).strip()
         clean_title = str(title or "").strip() or (first_line[:68] + ("..." if len(first_line) > 68 else ""))
-        md_body = f"## Scenario Prompt\n{p0}\n\n{c0}" if (p0 and c0) else (c0 or p0)
+        md_body = c0 if (c0 and ("#" in c0 or c0.lstrip().startswith("---"))) else (
+            f"## Scenario Prompt\n{p0}\n\n{c0}" if (p0 and c0) else (c0 or p0)
+        )
     else:
         selected_rows = []
         sections: list[str] = []
