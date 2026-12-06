@@ -12,6 +12,22 @@ Today's active compute adapter targets **Kubernetes (`AWS EKS`, `EC2 K3s`, and `
 
 ---
 
+## Live Demo & Fault Injection
+
+- **SENTINEL live dashboard:** [http://32.202.217.16:8000/](http://32.202.217.16:8000/)
+- **Fault Injection System:** [http://34.239.240.82:30080/](http://34.239.240.82:30080/)
+
+The Fault Injection System triggers controlled failures in the demo environment so you can observe how SENTINEL detects and responds to incidents.
+
+### Try a scenario
+
+1. Open the Fault Injection System and choose a fault scenario.
+2. Start the injection using the controls on that page.
+3. Open SENTINEL and wait a few seconds. Watch it detect the issue, investigate, and attempt an automatic fix.
+4. Once SENTINEL has responded, stop or reset the scenario in the Fault Injection System.
+
+---
+
 ## Cloud SRE Control Plane Architecture
 
 <p align="center">
