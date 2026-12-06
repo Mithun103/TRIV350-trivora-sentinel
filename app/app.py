@@ -10,10 +10,11 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
+import app.config as cfg
 from app.api.router import api_router
 from app.core.db import connect, disconnect
 from app.services.monitor_worker import start_background_monitor, stop_background_monitor
@@ -55,20 +56,24 @@ def create_app() -> FastAPI:
     )
     application.include_router(api_router)
 
+    @application.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)
+    async def healthz() -> JSONResponse:
+        return JSONResponse({"status": "ok"})
+
     from fastapi.staticfiles import StaticFiles
 
     client_dist = Path(__file__).resolve().parent.parent / "client" / "dist"
     if client_dist.exists():
-        @application.get("/dashboard", include_in_schema=False)
+        @application.api_route("/dashboard", methods=["GET", "HEAD"], include_in_schema=False)
         async def serve_spa_dashboard():
             return FileResponse(client_dist / "index.html")
 
         application.mount("/", StaticFiles(directory=client_dist, html=True), name="client")
     else:
-        from fastapi.responses import JSONResponse
-
-        @application.get("/", include_in_schema=False)
-        async def serve_missing_client():
+        @application.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+        async def serve_missing_client(request: Request):
+            if request.method == "HEAD":
+                return Response(status_code=200)
             return JSONResponse({"status": "client_not_built", "hint": "Run `cd client && npm run build`"}, status_code=503)
 
     return application
@@ -79,4 +84,4 @@ app = create_app()
 
 def run() -> None:
     import uvicorn
-    uvicorn.run("app.app:app", host="127.0.0.1", port=8000, reload=False, timeout_graceful_shutdown=2)
+    uvicorn.run("app.app:app", host=cfg.HOST, port=cfg.PORT, reload=False, workers=1, timeout_graceful_shutdown=2)

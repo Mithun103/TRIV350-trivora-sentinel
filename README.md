@@ -87,6 +87,18 @@ For EC2 / external hosts behind a reverse proxy or Security Group (always keep `
 uv run uvicorn app.app:app --host 0.0.0.0 --port 8000 --workers 1
 ```
 
+### Deploy on Render (via GitHub)
+
+[`render.yaml`](render.yaml) and [`render-build.sh`](render-build.sh) configure Render's native Python runtime (`uv sync` + Vite frontend build) without Docker:
+
+1. Push this repo to GitHub, then open Render -> **New -> Blueprint** (or **New -> Web Service**), select the repo, and fill in the prompted env vars (`K3S_*` / `AWS_BEARER_TOKEN_BEDROCK` / `MONGO_URI` / `SLACK_WEBHOOK_URL` / `ADAPTION_API_KEY`).
+2. If creating a manual **Web Service** instead of a Blueprint, set:
+   - **Build Command:** `bash render-build.sh`
+   - **Start Command:** `uv run uvicorn app.app:app --host 0.0.0.0 --port $PORT --workers 1`
+   - **Health Check Path:** `/healthz`
+
+Note: Render's `free` plan sleeps after inactivity (pausing background polling), and custom `.md` runbooks created from the UI live on ephemeral disk unless `RUNBOOKS_DIR` points to a mounted persistent disk.
+
 ---
 
 ## Configuration (`.env`)
@@ -100,6 +112,8 @@ uv run uvicorn app.app:app --host 0.0.0.0 --port 8000 --workers 1
 | `KUBECONFIG_PATH` | Path to kubeconfig file when using `kubeconfig` mode | unset |
 | `AWS_BEARER_TOKEN_BEDROCK` | Amazon Bedrock API key (or use standard `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`) | unset |
 | `BEDROCK_MODEL_ID` | Bedrock Converse model ID | `us.anthropic.claude-3-5-sonnet-20241022-v2:0` |
+| `RUNBOOKS_DIR` | Custom `.md` runbook directory (auto-seeded from `data/runbooks/`) | `data/runbooks` |
+| `HOST`, `PORT` | Uvicorn bind address and port (auto-uses `$PORT` on Render) | `0.0.0.0`, `8000` |
 | `MONGO_URI`, `MONGO_DATABASE` | MongoDB incident store (falls back to `data/incident_memory.json`) | `mongodb://localhost:27017`, `sentinel` |
 | `SLACK_WEBHOOK_URL` / `SLACK_BOT_TOKEN` | Slack destination for automatic & manual escalations | unset |
 | `ADAPTION_API_KEY` | Adaption Labs SDK key for single-incident Adaptive Data ingest | unset |

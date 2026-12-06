@@ -91,6 +91,12 @@ MOCK_MODE             = _env_bool("MOCK_MODE", True)
 MOCK_POD_NAME         = os.getenv("MOCK_POD_NAME", "sentinel-app-7d9f8b6c4-x2k9p")
 MOCK_CONTAINER_NAME   = os.getenv("MOCK_CONTAINER_NAME", "sentinel-app")
 
+# ── Server & Storage ─────────────────────────────────────────────────────────
+
+PORT                  = _env_int("PORT", 8000)
+HOST                  = os.getenv("HOST", "0.0.0.0").strip()
+RUNBOOKS_DIR          = _env_opt("RUNBOOKS_DIR")
+
 # ── Tuning ───────────────────────────────────────────────────────────────────
 
 STREAM_INTERVAL       = _env_int("STREAM_INTERVAL", 5)

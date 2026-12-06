@@ -4,15 +4,28 @@ from __future__ import annotations
 
 import logging
 import re
+import shutil
 from pathlib import Path
 
 import yaml
 
+import app.config as cfg
 from app.ai.schemas import Runbook
 
 logger = logging.getLogger(__name__)
 
-RUNBOOKS_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "runbooks"
+_DEFAULT_RUNBOOKS_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "runbooks"
+RUNBOOKS_DIR = (
+    Path(cfg.RUNBOOKS_DIR).expanduser().resolve()
+    if getattr(cfg, "RUNBOOKS_DIR", None)
+    else _DEFAULT_RUNBOOKS_DIR
+)
+if RUNBOOKS_DIR != _DEFAULT_RUNBOOKS_DIR and _DEFAULT_RUNBOOKS_DIR.exists():
+    RUNBOOKS_DIR.mkdir(parents=True, exist_ok=True)
+    for _rb in _DEFAULT_RUNBOOKS_DIR.glob("*.md"):
+        _dst = RUNBOOKS_DIR / _rb.name
+        if not _dst.exists():
+            shutil.copy2(_rb, _dst)
 _RUNBOOKS_DIR = RUNBOOKS_DIR
 _FRONTMATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", re.DOTALL)
 

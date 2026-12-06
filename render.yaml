@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: sentinel-sre
+    runtime: python
+    plan: free
+    healthCheckPath: /healthz
+    buildCommand: bash render-build.sh
+    startCommand: uv run uvicorn app.app:app --host 0.0.0.0 --port $PORT --workers 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: MOCK_MODE
+        value: "false"
+      - key: BACKGROUND_MONITOR
+        value: "true"
+      - key: K8S_PROVIDER
+        value: "auto"
+      - key: K8S_NAMESPACE
+        value: "chaos-lab"
+      - key: BEDROCK_REGION
+        value: "us-east-1"
+      - key: BEDROCK_MODEL_ID
+        value: "us.anthropic.claude-3-5-sonnet-20241022-v2:0"
+      - key: SLACK_CHANNEL
+        value: "#incidents"
+      - key: K3S_API_SERVER
+        sync: false
+      - key: K3S_BEARER_TOKEN
+        sync: false
+      - key: K3S_CA_CERT_B64
+        sync: false
+      - key: PROBE_URL
+        sync: false
+      - key: AWS_BEARER_TOKEN_BEDROCK
+        sync: false
+      - key: MONGO_URI
+        sync: false
+      - key: SLACK_WEBHOOK_URL
+        sync: false
+      - key: ADAPTION_API_KEY
+        sync: false

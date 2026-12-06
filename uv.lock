@@ -10,6 +10,23 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "adaption"
+version = "0.20.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "distro" },
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "sniffio" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/01/ce/8e4312bdfcc05acf8a1df81b93f57027261551124b7aa21a0a1f06eded6d/adaption-0.20.0.tar.gz", hash = "sha256:c100ab73569f0233792fbbb61b0efe2e94ff06da7dbe4dc75683e4077c0ac2a3", size = 340903, upload-time = "2026-11-26T21:22:59.834Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7d/3a/8a7b6d5f5e9bc049ab39242ab101fc0dbcd8d1780de2077c6164eab0cd54/adaption-0.20.0-py3-none-any.whl", hash = "sha256:4487dd709e0b7f8f226fdccf98c5f551e3ef11e18482e14e4c9f864a853bd855", size = 224858, upload-time = "2026-11-26T21:22:58.416Z" },
+]
+
+[[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1756,6 +1773,7 @@ name = "sentinel"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "adaption" },
     { name = "boto3" },
     { name = "fastapi" },
     { name = "kubernetes" },
@@ -1770,6 +1788,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "adaption", specifier = ">=0.20.0" },
     { name = "boto3", specifier = ">=1.35.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "kubernetes", specifier = ">=31.0.0" },
