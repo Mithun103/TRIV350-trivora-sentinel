@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertTriangle, ArrowUpRight, Database, ExternalLink, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Database, ExternalLink, Play, RefreshCw, X } from "lucide-react";
 import { AdaptionLogo } from "./Brand";
 import { Button, Field, Tab, Tag } from "./ui";
 import { formatTimeAgo, tagTone } from "../lib/utils";
@@ -56,6 +56,7 @@ export default function AdaptionModal({
   onIngestIncident,
   onFetchDatasets,
   onFetchDatasetDetail,
+  onStartDatasetRun,
 }) {
   const [tab, setTab] = useState("ingest"); // ingest | datasets
   const [items, setItems] = useState(incidents);
@@ -68,10 +69,12 @@ export default function AdaptionModal({
 
   const [datasets, setDatasets] = useState([]);
   const [dsQuery, setDsQuery] = useState("");
+  const [showAllWorkspace, setShowAllWorkspace] = useState(false);
   const [selectedDsId, setSelectedDsId] = useState("");
   const [dsDetail, setDsDetail] = useState(null);
   const [loadingDsList, setLoadingDsList] = useState(Boolean(open && onFetchDatasets));
   const [loadingDsDetail, setLoadingDsDetail] = useState(false);
+  const [adapting, setAdapting] = useState(false);
 
   const [error, setError] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
@@ -101,11 +104,12 @@ export default function AdaptionModal({
         .then((dsItems) => {
           if (cancelled) return;
           setDatasets(dsItems);
-          if (dsItems.length > 0) {
-            setSelectedDsId(dsItems[0].dataset_id);
+          const first = dsItems.find((d) => d.name !== "Invented dataset") || dsItems[0];
+          if (first) {
+            setSelectedDsId(first.dataset_id);
             if (onFetchDatasetDetail) {
               setLoadingDsDetail(true);
-              onFetchDatasetDetail(dsItems[0].dataset_id)
+              onFetchDatasetDetail(first.dataset_id)
                 .then((det) => {
                   if (!cancelled) setDsDetail(det);
                 })
@@ -185,17 +189,23 @@ export default function AdaptionModal({
     [items, filtered, selectedId]
   );
 
+  const sentinelDatasets = useMemo(
+    () => datasets.filter((d) => d.name !== "Invented dataset"),
+    [datasets]
+  );
+
   const filteredDatasets = useMemo(() => {
+    const base = showAllWorkspace ? datasets : sentinelDatasets;
     const q = dsQuery.trim().toLowerCase();
-    if (!q) return datasets;
-    return datasets.filter((d) =>
+    if (!q) return base;
+    return base.filter((d) =>
       `${d.dataset_id} ${d.name} ${d.status} ${d.description || ""}`.toLowerCase().includes(q)
     );
-  }, [datasets, dsQuery]);
+  }, [datasets, sentinelDatasets, showAllWorkspace, dsQuery]);
 
   const selectedDataset = useMemo(
-    () => datasets.find((d) => d.dataset_id === selectedDsId) || filteredDatasets[0] || null,
-    [datasets, filteredDatasets, selectedDsId]
+    () => filteredDatasets.find((d) => d.dataset_id === selectedDsId) || filteredDatasets[0] || null,
+    [filteredDatasets, selectedDsId]
   );
 
   const selectIncident = (inc) => {
@@ -218,6 +228,22 @@ export default function AdaptionModal({
       setError(e.message);
     } finally {
       setLoadingDsDetail(false);
+    }
+  };
+
+  const handleStartAdaptRun = async () => {
+    if (!onStartDatasetRun || !selectedDataset?.dataset_id) return;
+    setAdapting(true);
+    setError("");
+    setStatusMsg("");
+    try {
+      const res = await onStartDatasetRun(selectedDataset.dataset_id);
+      setStatusMsg(`Started Adaption run (${res.status || "running"}) on ${selectedDataset.name}`);
+      await reloadCurrentTab();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setAdapting(false);
     }
   };
 
@@ -279,7 +305,7 @@ export default function AdaptionModal({
                     <h2 className="text-[15px] font-semibold tracking-tight text-ink">
                       Adaption Labs · Adaptive Data
                     </h2>
-                    <Tag t="info">{datasets.length} synced</Tag>
+                    <Tag t="info">{sentinelDatasets.length} synced</Tag>
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
                     Convert incidents one-by-one and inspect ingested datasets in your Adaption workspace
@@ -313,7 +339,7 @@ export default function AdaptionModal({
               <Tab active={tab === "ingest"} count={items.length} onClick={() => setTab("ingest")}>
                 Convert & Ingest
               </Tab>
-              <Tab active={tab === "datasets"} count={datasets.length} onClick={() => setTab("datasets")}>
+              <Tab active={tab === "datasets"} count={sentinelDatasets.length} onClick={() => setTab("datasets")}>
                 Ingested Datasets
               </Tab>
             </div>
@@ -464,6 +490,22 @@ export default function AdaptionModal({
                 <>
                   <div className="grid gap-4 md:grid-cols-[330px_minmax(0,1fr)]">
                     <div className="flex flex-col gap-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          variant={!showAllWorkspace ? "primary" : "secondary"}
+                          size="sm"
+                          onClick={() => setShowAllWorkspace(false)}
+                        >
+                          SENTINEL ({sentinelDatasets.length})
+                        </Button>
+                        <Button
+                          variant={showAllWorkspace ? "primary" : "secondary"}
+                          size="sm"
+                          onClick={() => setShowAllWorkspace(true)}
+                        >
+                          All ({datasets.length})
+                        </Button>
+                      </div>
                       <Field
                         aria-label="Filter ingested Adaption datasets"
                         placeholder="Filter dataset name, id, status…"
@@ -618,17 +660,33 @@ export default function AdaptionModal({
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
                     <span className="measured text-xs text-muted">
-                      Synced workspace datasets via ADAPTION_API_KEY
+                      {showAllWorkspace
+                        ? "Showing all workspace datasets via ADAPTION_API_KEY"
+                        : `Showing ${sentinelDatasets.length} SENTINEL uploads (hid ${Math.max(0, datasets.length - sentinelDatasets.length)} workspace drafts)`}
                     </span>
-                    <a
-                      href="https://adaptionlabs.ai/app"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-[var(--radius-field)] border border-rule-2 bg-paper-2 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-cool/60 hover:text-cool"
-                    >
-                      <span>Open Adaption Console</span>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                    </a>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {onStartDatasetRun &&
+                        (dsDetail?.status || selectedDataset?.status) === "awaiting_input" && (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            loading={adapting}
+                            onClick={handleStartAdaptRun}
+                          >
+                            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Start Adapt Run</span>
+                          </Button>
+                        )}
+                      <a
+                        href="https://adaptionlabs.ai/app"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-[var(--radius-field)] border border-rule-2 bg-paper-2 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-cool/60 hover:text-cool"
+                      >
+                        <span>Open Adaption Console</span>
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      </a>
+                    </div>
                   </div>
                 </>
               )}

@@ -20,6 +20,7 @@ from app.services.adaption_service import (
     ingest_incident_to_adaption,
     ingest_runbook_to_adaption,
     list_adaption_datasets,
+    start_adaption_dataset_run,
 )
 from app.services.eks_service import collect
 from app.services.incident_memory import assign_incident, delete_incident, escalate_incident, list_incidents, update_incident_outcome
@@ -385,6 +386,11 @@ async def adaption_list_datasets(limit: int = Query(default=50, ge=1, le=100)) -
 @router.get("/adaption/datasets/{dataset_id}", summary="Inspect metadata and preview rows for one Adaption dataset")
 async def adaption_get_dataset(dataset_id: str) -> JSONResponse:
     return await _run_adaption_call(get_adaption_dataset_detail, dataset_id)
+
+
+@router.post("/adaption/datasets/{dataset_id}/adapt", summary="Start adaptation run on an uploaded Adaption dataset")
+async def adaption_run_dataset(dataset_id: str) -> JSONResponse:
+    return await _run_adaption_call(start_adaption_dataset_run, dataset_id)
 
 
 class AdaptionIngestIncidentRequest(BaseModel):

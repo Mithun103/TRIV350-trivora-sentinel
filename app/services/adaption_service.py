@@ -232,13 +232,24 @@ def get_adaption_dataset_detail(dataset_id: str) -> dict:
         reader = csv.DictReader(io.StringIO(raw_csv))
         rows = [dict(r) for r in itertools.islice(reader, 25)]
     except Exception as dl_exc:
-        preview_note = f"Adaption row download unavailable ({str(dl_exc)[:140]})"
+        msg = str(dl_exc)
+        if "422" in msg or "No run has started" in msg or ds_name == "Invented dataset":
+            preview_note = "Uploaded to Adaption Labs (awaiting adaptation run). Click Start Adapt Run to process rows."
+        else:
+            preview_note = f"Row download unavailable ({msg[:110]})"
 
     local_preview = ""
-    if not rows and ds_name.startswith("inc-"):
-        matched_inc = _find_source_incident(ds_name)
-        if matched_inc:
-            local_preview = _format_incident_as_markdown(matched_inc)
+    if not rows:
+        if ds_name.startswith("inc-"):
+            matched_inc = _find_source_incident(ds_name)
+            if matched_inc:
+                local_preview = _format_incident_as_markdown(matched_inc)
+        elif ds_name.startswith("RB-"):
+            try:
+                rb_doc = get_runbook_file(f"{ds_name}.md")
+                local_preview = str(rb_doc.get("raw_markdown") or "")
+            except Exception:
+                pass
 
     return {
         "dataset_id": str(getattr(ds, "dataset_id", clean_id)),
@@ -254,4 +265,21 @@ def get_adaption_dataset_detail(dataset_id: str) -> dict:
         "raw_csv": raw_csv[:12000],
         "local_preview": local_preview,
         "preview_note": preview_note,
+    }
+
+
+def start_adaption_dataset_run(dataset_id: str) -> dict:
+    """Start an Adaption adaptation run on an uploaded dataset using prompt/completion mapping."""
+    clean_id = str(dataset_id or "").strip()
+    if not clean_id:
+        raise ValueError("dataset_id is required")
+    client = _get_client()
+    resp = client.datasets.adapt(
+        clean_id,
+        column_mapping={"prompt": "prompt", "completion": "ideal_response"},
+    )
+    return {
+        "dataset_id": clean_id,
+        "run_id": str(getattr(resp, "run_id", "") or getattr(resp, "id", "")),
+        "status": str(getattr(resp, "status", "running")),
     }

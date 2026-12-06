@@ -247,6 +247,19 @@ export function useTelemetry() {
         return await r.json();
     }, [url]);
 
+    const startAdaptionDatasetRun = async (datasetId) => {
+        const r = await fetch(url(`/api/v1/telemetry/adaption/datasets/${encodeURIComponent(datasetId)}/adapt`), {
+            method: "POST",
+        });
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        const d = await r.json();
+        pushNotice("ok", `Started Adaption run (${d.status || "running"}) on dataset ${datasetId.slice(0, 8)}`);
+        return d;
+    };
+
     const setMonitoredPods = async (podsOrNull) => {
         setMonitoredPodsState(podsOrNull);
         try {
@@ -286,6 +299,6 @@ export function useTelemetry() {
         base, setBase, conn, lastEventAt, payload, tel: payload?.telemetry || {}, podWatchers: payload?.pod_watchers || [],
         status, ai, aiResponse, incidents, history, scanning, notice, setNotice, monitoredPods,
         connect, refresh, fetchIncidents, resume, resolveAndResume, assignIncident, updateIncidentOutcome,
-        escalateIncident, deleteIncident, saveRunbook, ingestIncidentToAdaption, fetchAdaptionDatasets, fetchAdaptionDatasetDetail, setMonitoredPods, scanNow
+        escalateIncident, deleteIncident, saveRunbook, ingestIncidentToAdaption, fetchAdaptionDatasets, fetchAdaptionDatasetDetail, startAdaptionDatasetRun, setMonitoredPods, scanNow
     };
 }
