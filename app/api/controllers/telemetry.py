@@ -14,8 +14,16 @@ from pydantic import BaseModel
 
 import app.config as cfg
 from app.ai import analyze_with_ai
-from app.ai.runbook_loader import RUNBOOKS_DIR, list_runbook_files
-from app.services.adaption_service import ingest_incident_to_adaption, ingest_runbook_to_adaption
+from app.ai.runbook_loader import list_runbook_files, save_runbook_markdown
+from app.services.adaption_service import (
+    get_adaption_dataset_detail,
+    ingest_incident_to_adaption,
+    ingest_runbook_to_adaption,
+    invent_dataset_to_adaption,
+    list_adaption_datasets,
+    save_adaption_dataset_to_runbook,
+    start_adaption_dataset_run,
+)
 from app.services.eks_service import collect
 from app.services.incident_memory import assign_incident, delete_incident, escalate_incident, list_incidents, update_incident_outcome
 from app.services.monitor_worker import (
@@ -309,59 +317,32 @@ async def get_runbooks_list(incident_only: bool = Query(default=True)) -> JSONRe
 
 @router.post("/runbooks", summary="Save a new Markdown runbook from an escalated incident")
 async def create_runbook_md(body: RunbookCreateRequest) -> JSONResponse:
-    import re
-    from datetime import datetime, timezone
-    import yaml
-
-    title = body.title.strip()
-    content = body.content.strip()
-    if not title or not content:
-        raise HTTPException(status_code=400, detail="title and content are required")
-
-    rb_dir = RUNBOOKS_DIR
-    rb_dir.mkdir(parents=True, exist_ok=True)
-    max_num = 11
-    for p in rb_dir.glob("RB-*.md"):
-        m = re.match(r"^RB-(\d+)", p.name, re.IGNORECASE)
-        if m:
-            max_num = max(max_num, int(m.group(1)))
-    rb_id = f"RB-{max_num + 1:03d}"
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:48] or "custom-runbook"
-    filename = f"{rb_id}-{slug}.md"
-
-    frontmatter: dict[str, object] = {
-        "id": rb_id,
-        "title": title,
-    }
-    if body.incident_id.strip():
-        frontmatter["source_incident"] = body.incident_id.strip()
-    frontmatter["created_at"] = datetime.now(timezone.utc).isoformat()
-    frontmatter.update(
+    try:
+        saved = await asyncio.to_thread(
+            save_runbook_markdown,
+            title=body.title,
+            content=body.content,
+            source_incident=body.incident_id,
+            triggers=body.triggers,
+            keywords=body.keywords,
+            auto_actions=body.auto_actions,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(
         {
-            "alert_types": ["incident", "precaution"],
-            "branches": ["app_degraded", "container_crash", "resource_pressure"],
-            "triggers": [t.strip() for t in body.triggers if t.strip()] or ["log_error_burst"],
-            "keywords": [k.strip().lower() for k in body.keywords if k.strip()],
-            "auto_actions": [a.strip() for a in body.auto_actions if a.strip()] or ["kubectl_command"],
-            "escalate_when": ["Cause persists after applying documented remediation"],
+            "runbook_id": saved["runbook_id"],
+            "filename": saved["filename"],
+            "storage": saved.get("storage", "disk"),
+            "incident": None,
         }
     )
-    md_text = f"---\n{yaml.safe_dump(frontmatter, sort_keys=False).strip()}\n---\n\n# {rb_id}: {title}\n\n{content}\n"
-    (rb_dir / filename).write_text(md_text, encoding="utf-8")
-
-    # Authoring a runbook never auto-resolves an incident as 'human'; human must click Mark resolved explicitly.
-    return JSONResponse({"runbook_id": rb_id, "filename": filename, "incident": None})
 
 
-class AdaptionIngestIncidentRequest(BaseModel):
-    incident_id: str
-    converted_data: str = ""
-
-
-@router.post("/adaption/ingest-incident", summary="Convert and ingest one clicked incident into Adaption Adaptive Data")
-async def adaption_ingest_incident(body: AdaptionIngestIncidentRequest) -> JSONResponse:
+async def _run_adaption_call(fn, *args, **kwargs) -> JSONResponse:
+    """Execute blocking Adaption SDK call with consistent HTTP error mapping."""
     try:
-        res = await asyncio.to_thread(ingest_incident_to_adaption, body.incident_id, body.converted_data)
+        res = await asyncio.to_thread(fn, *args, **kwargs)
         return JSONResponse(res)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -369,6 +350,83 @@ async def adaption_ingest_incident(body: AdaptionIngestIncidentRequest) -> JSONR
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Adaption Adaptive Data error: {exc}") from exc
+
+
+@router.get("/adaption/datasets", summary="List datasets uploaded to Adaption Adaptive Data")
+async def adaption_list_datasets(limit: int = Query(default=50, ge=1, le=100)) -> JSONResponse:
+    try:
+        items = await asyncio.to_thread(list_adaption_datasets, limit)
+        return JSONResponse({"datasets": items, "count": len(items)})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Adaption Adaptive Data error: {exc}") from exc
+
+
+@router.get("/adaption/datasets/{dataset_id}", summary="Inspect metadata and preview rows for one Adaption dataset")
+async def adaption_get_dataset(dataset_id: str) -> JSONResponse:
+    return await _run_adaption_call(get_adaption_dataset_detail, dataset_id)
+
+
+@router.post("/adaption/datasets/{dataset_id}/adapt", summary="Start adaptation run on an uploaded Adaption dataset")
+async def adaption_run_dataset(dataset_id: str) -> JSONResponse:
+    return await _run_adaption_call(start_adaption_dataset_run, dataset_id)
+
+
+class AdaptionToRunbookRequest(BaseModel):
+    row_index: int | None = None
+    title: str = ""
+
+
+@router.post("/adaption/datasets/{dataset_id}/to-runbook", summary="Save AI-generated Adaption dataset rows as a .md runbook")
+async def adaption_dataset_to_runbook(dataset_id: str, body: AdaptionToRunbookRequest) -> JSONResponse:
+    return await _run_adaption_call(
+        save_adaption_dataset_to_runbook,
+        dataset_id,
+        row_index=body.row_index,
+        title=body.title,
+    )
+
+
+class AdaptionInventRequest(BaseModel):
+    dataset_prompt: str = ""
+    incident_id: str = ""
+    name: str = ""
+    rows: int = 10
+    subdomain: str = "technology.cloud_computing"
+    estimate: bool = False
+
+
+@router.post("/adaption/invent", summary="Invent a synthetic Cloud SRE dataset via Adaption AI (technology.cloud_computing)")
+async def adaption_invent_dataset(body: AdaptionInventRequest) -> JSONResponse:
+    sub = body.subdomain.strip() or "technology.cloud_computing"
+    return await _run_adaption_call(
+        invent_dataset_to_adaption,
+        dataset_prompt=body.dataset_prompt,
+        incident_id=body.incident_id,
+        name=body.name,
+        rows=body.rows,
+        subdomains=[sub],
+        estimate=body.estimate,
+    )
+
+
+class AdaptionIngestIncidentRequest(BaseModel):
+    incident_id: str
+    converted_data: str = ""
+    rows: int = 10
+    subdomain: str = "technology.cloud_computing"
+
+
+@router.post("/adaption/ingest-incident", summary="Invent an AI Cloud SRE dataset seeded from one clicked incident")
+async def adaption_ingest_incident(body: AdaptionIngestIncidentRequest) -> JSONResponse:
+    return await _run_adaption_call(
+        ingest_incident_to_adaption,
+        body.incident_id,
+        body.converted_data,
+        rows=body.rows,
+        subdomain=body.subdomain,
+    )
 
 
 class AdaptionIngestRequest(BaseModel):
@@ -377,12 +435,4 @@ class AdaptionIngestRequest(BaseModel):
 
 @router.post("/adaption/ingest-runbook", summary="Ingest one selected .md runbook into Adaption Adaptive Data")
 async def adaption_ingest_runbook(body: AdaptionIngestRequest) -> JSONResponse:
-    try:
-        res = await asyncio.to_thread(ingest_runbook_to_adaption, body.filename)
-        return JSONResponse(res)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Adaption Adaptive Data error: {exc}") from exc
+    return await _run_adaption_call(ingest_runbook_to_adaption, body.filename)

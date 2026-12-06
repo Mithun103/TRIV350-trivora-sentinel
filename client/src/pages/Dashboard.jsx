@@ -158,6 +158,11 @@ export default function Dashboard() {
           incidents={t.incidents.items}
           onFetchAllIncidents={t.fetchIncidents}
           onIngestIncident={t.ingestIncidentToAdaption}
+          onInventDataset={t.inventAdaptionDataset}
+          onFetchDatasets={t.fetchAdaptionDatasets}
+          onFetchDatasetDetail={t.fetchAdaptionDatasetDetail}
+          onStartDatasetRun={t.startAdaptionDatasetRun}
+          onSaveDatasetRunbook={t.saveAdaptionToRunbook}
         />
 
         <RunbookModal

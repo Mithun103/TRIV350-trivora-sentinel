@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 220" width="960" height="220" role="img" aria-label="SENTINEL Autonomous Cloud SRE Control Plane">
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#09090b" />
+      <stop offset="60%" stop-color="#111116" />
+      <stop offset="100%" stop-color="#0d1118" />
+    </linearGradient>
+    <linearGradient id="wave-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#222229" />
+      <stop offset="35%" stop-color="#6ca8f0" />
+      <stop offset="70%" stop-color="#f57c38" />
+      <stop offset="100%" stop-color="#5ec2a6" />
+    </linearGradient>
+    <linearGradient id="top-sheen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="rgba(255,255,255,0)" />
+      <stop offset="50%" stop-color="rgba(255,255,255,0.14)" />
+      <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="0.8" fill="#222229" />
+    </pattern>
+    <style>
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+      @keyframes pulseDot {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.35; transform: scale(0.82); }
+      }
+      @keyframes dashFlow {
+        from { stroke-dashoffset: 48; }
+        to { stroke-dashoffset: 0; }
+      }
+      .dot-live {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: pulseDot 2.2s ease-in-out infinite;
+      }
+      .wave-flow {
+        stroke-dasharray: 14 10;
+        animation: dashFlow 1.8s linear infinite;
+      }
+    </style>
+  </defs>
+
+  <!-- Outer obsidian card -->
+  <rect x="2" y="2" width="956" height="216" rx="14" fill="url(#bg-grad)" stroke="#272732" stroke-width="1.5" />
+  <rect x="2" y="2" width="956" height="216" rx="14" fill="url(#grid)" opacity="0.55" />
+  <rect x="40" y="2" width="880" height="1" fill="url(#top-sheen)" />
+
+  <!-- Subtle animated telemetry heartbeat wave along bottom -->
+  <path
+    d="M 24 190 L 210 190 L 228 172 L 244 202 L 258 180 L 270 190 L 520 190 L 534 176 L 548 198 L 560 184 L 570 190 L 936 190"
+    fill="none"
+    stroke="#1c222e"
+    stroke-width="1.5"
+  />
+  <path
+    id="pulse-track"
+    d="M 24 190 L 210 190 L 228 172 L 244 202 L 258 180 L 270 190 L 520 190 L 534 176 L 548 198 L 560 184 L 570 190 L 936 190"
+    fill="none"
+    stroke="url(#wave-grad)"
+    stroke-width="1.8"
+    opacity="0.7"
+    class="wave-flow"
+  />
+  <circle r="3.5" fill="#f57c38">
+    <animateMotion dur="4.5s" repeatCount="indefinite" path="M 24 190 L 210 190 L 228 172 L 244 202 L 258 180 L 270 190 L 520 190 L 534 176 L 548 198 L 560 184 L 570 190 L 936 190" />
+  </circle>
+  <circle r="2.5" fill="#6ca8f0">
+    <animateMotion dur="4.5s" begin="2.25s" repeatCount="indefinite" path="M 24 190 L 210 190 L 228 172 L 244 202 L 258 180 L 270 190 L 520 190 L 534 176 L 548 198 L 560 184 L 570 190 L 936 190" />
+  </circle>
+
+  <!-- Brand emblem matching SentinelLogo -->
+  <g transform="translate(46, 44) scale(1.85)">
+    <polygon points="16,2.5 27.5,9.25 27.5,22.75 16,29.5 4.5,22.75 4.5,9.25" fill="none" stroke="#f57c38" stroke-width="1.5" />
+    <path d="M9.5 16h13M16 9.5v13" fill="none" stroke="#34343e" stroke-width="1.1" />
+    <polygon points="16,10.2 21.8,16 16,21.8 10.2,16" fill="none" stroke="#fafafa" stroke-width="1.4" />
+    <rect x="14.5" y="14.5" width="3" height="3" fill="#f57c38" />
+  </g>
+
+  <!-- Title + Live pill -->
+  <text x="128" y="72" class="sans" font-size="30" font-weight="700" letter-spacing="1.5" fill="#fafafa">SENTINEL</text>
+  <rect x="310" y="49" width="198" height="24" rx="12" fill="#131917" stroke="#2c594b" stroke-width="1" />
+  <circle cx="325" cy="61" r="3.8" fill="#5ec2a6" class="dot-live" />
+  <text x="337" y="65" class="mono" font-size="10.5" font-weight="600" letter-spacing="0.8" fill="#5ec2a6">AUTONOMOUS CLOUD SRE</text>
+
+  <!-- Concise tagline -->
+  <text x="128" y="101" class="sans" font-size="14.5" fill="#c8c8d0">
+    Deterministic telemetry gating, runbook-grounded Bedrock remediation, Slack escalation, and single-incident dataset feedback.
+  </text>
+
+  <!-- Capability pills -->
+  <g transform="translate(128, 124)">
+    <rect x="0" y="0" width="142" height="28" rx="6" fill="#131319" stroke="#272732" />
+    <circle cx="13" cy="14" r="3" fill="#6ca8f0" />
+    <text x="23" y="18" class="mono" font-size="11" fill="#e4e4e7">Sub-ms Signal Gate</text>
+
+    <rect x="154" y="0" width="154" height="28" rx="6" fill="#131319" stroke="#272732" />
+    <circle cx="167" cy="14" r="3" fill="#f57c38" />
+    <text x="177" y="18" class="mono" font-size="11" fill="#e4e4e7">LangGraph + Bedrock</text>
+
+    <rect x="320" y="0" width="148" height="28" rx="6" fill="#131319" stroke="#272732" />
+    <circle cx="333" cy="14" r="3" fill="#e0a346" />
+    <text x="343" y="18" class="mono" font-size="11" fill="#e4e4e7">Policy Guardrails</text>
+
+    <rect x="480" y="0" width="176" height="28" rx="6" fill="#131319" stroke="#272732" />
+    <circle cx="493" cy="14" r="3" fill="#5ec2a6" />
+    <text x="503" y="18" class="mono" font-size="11" fill="#e4e4e7">Slack + Adaption Sync</text>
+  </g>
+</svg>

@@ -208,23 +208,88 @@ export function useTelemetry() {
             throw new Error(err.detail || `HTTP ${r.status}`);
         }
         const d = await r.json();
-        pushNotice("ok", `Saved ${d.filename} (${d.runbook_id})`);
+        const dest = d.storage === "mongodb" ? "MongoDB" : "data/runbooks/";
+        pushNotice("ok", `Saved ${d.filename} (${d.runbook_id}) to ${dest}`);
         await Promise.all([fetchIncidents(), refresh()]);
         return d;
     };
 
-    const ingestIncidentToAdaption = async (incidentId, convertedData = "") => {
-        const r = await fetch(url("/api/v1/telemetry/adaption/ingest-incident"), {
+    const inventAdaptionDataset = async ({
+        incidentId = "",
+        datasetPrompt = "",
+        name = "",
+        rows = 10,
+        subdomain = "technology.cloud_computing",
+    } = {}) => {
+        const r = await fetch(url("/api/v1/telemetry/adaption/invent"), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ incident_id: incidentId, converted_data: convertedData }),
+            body: JSON.stringify({
+                incident_id: incidentId,
+                dataset_prompt: datasetPrompt,
+                name,
+                rows,
+                subdomain,
+            }),
         });
         if (!r.ok) {
             const err = await r.json().catch(() => ({}));
             throw new Error(err.detail || `HTTP ${r.status}`);
         }
         const d = await r.json();
-        pushNotice("ok", `Ingested ${d.incident_id} (1 record) to Adaption dataset ${d.dataset_id}`);
+        pushNotice("ok", `Invented ${d.name} (${d.rows} rows · ${d.subdomains?.[0] || subdomain})`);
+        return d;
+    };
+
+    const ingestIncidentToAdaption = async (incidentId, convertedData = "", rows = 10) => {
+        return inventAdaptionDataset({ incidentId, datasetPrompt: convertedData, rows });
+    };
+
+    const fetchAdaptionDatasets = useCallback(async (limit = 100) => {
+        const r = await fetch(url(`/api/v1/telemetry/adaption/datasets?limit=${limit}`));
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        const d = await r.json();
+        return d.datasets || [];
+    }, [url]);
+
+    const fetchAdaptionDatasetDetail = useCallback(async (datasetId) => {
+        const r = await fetch(url(`/api/v1/telemetry/adaption/datasets/${encodeURIComponent(datasetId)}`));
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        return await r.json();
+    }, [url]);
+
+    const startAdaptionDatasetRun = async (datasetId) => {
+        const r = await fetch(url(`/api/v1/telemetry/adaption/datasets/${encodeURIComponent(datasetId)}/adapt`), {
+            method: "POST",
+        });
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        const d = await r.json();
+        pushNotice("ok", `Started Adaption run (${d.status || "running"}) on dataset ${datasetId.slice(0, 8)}`);
+        return d;
+    };
+
+    const saveAdaptionToRunbook = async (datasetId, { rowIndex = null, title = "" } = {}) => {
+        const r = await fetch(url(`/api/v1/telemetry/adaption/datasets/${encodeURIComponent(datasetId)}/to-runbook`), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ row_index: rowIndex, title }),
+        });
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        const d = await r.json();
+        const dest = d.storage === "mongodb" ? "MongoDB" : "data/runbooks/";
+        pushNotice("ok", `Saved ${d.filename} (${d.runbook_id}) to ${dest}`);
         return d;
     };
 
@@ -267,6 +332,6 @@ export function useTelemetry() {
         base, setBase, conn, lastEventAt, payload, tel: payload?.telemetry || {}, podWatchers: payload?.pod_watchers || [],
         status, ai, aiResponse, incidents, history, scanning, notice, setNotice, monitoredPods,
         connect, refresh, fetchIncidents, resume, resolveAndResume, assignIncident, updateIncidentOutcome,
-        escalateIncident, deleteIncident, saveRunbook, ingestIncidentToAdaption, setMonitoredPods, scanNow
+        escalateIncident, deleteIncident, saveRunbook, inventAdaptionDataset, ingestIncidentToAdaption, fetchAdaptionDatasets, fetchAdaptionDatasetDetail, startAdaptionDatasetRun, saveAdaptionToRunbook, setMonitoredPods, scanNow
     };
 }
