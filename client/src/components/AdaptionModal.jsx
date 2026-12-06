@@ -1,50 +1,49 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertTriangle, ArrowUpRight, Database, ExternalLink, Play, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, BookPlus, Database, ExternalLink, Play, RefreshCw, Sparkles, X } from "lucide-react";
 import { AdaptionLogo } from "./Brand";
-import { Button, Field, Tab, Tag } from "./ui";
+import { Button, Field, SelectField, Tab, Tag } from "./ui";
 import { formatTimeAgo, tagTone } from "../lib/utils";
 
 const EASE = [0.16, 1, 0.3, 1];
+const SUBDOMAIN = "technology.cloud_computing";
 
-function formatIncidentData(inc) {
-  if (!inc) return "";
+const PROMPT_TEMPLATES = [
+  {
+    name: "k8s-503-db-pool-runbook",
+    label: "503 & DB pool exhaustion",
+    prompt:
+      "Cloud Computing & Kubernetes SRE incidents involving upstream HTTP 503 overload, database connection pool saturation, retry storms, and safe pod/flag remediation runbooks.",
+  },
+  {
+    name: "k8s-oomkilled-memory-runbook",
+    label: "OOMKilled & memory limits",
+    prompt:
+      "Kubernetes container OOMKilled (exit 137) and CrashLoopBackOff diagnostics, memory leak triage, resource limit tuning, and verification steps in production clusters.",
+  },
+  {
+    name: "k8s-canary-rollout-undo",
+    label: "Canary regression & rollback",
+    prompt:
+      "Cloud SRE deployment regression after canary release causing elevated latency and 5xx errors, kubectl rollout undo playbooks, and readiness probe verification.",
+  },
+];
+
+function buildInventPromptDraft(inc) {
+  if (!inc) return PROMPT_TEMPLATES[0].prompt;
   const id = inc.incident_id || "incident";
   const ns = inc.namespace || "default";
-  const target = inc.deployment || inc.pod || "unknown";
+  const target = inc.deployment || inc.pod || "service";
   const branch = inc.predicted_branch || "incident";
-  const rules = (inc.rules || []).join(", ") || "none";
-  const rb = inc.runbook_used || "none";
-  const oc = inc.outcome || "escalated";
-  const rbBy = inc.resolved_by || "escalated";
-  const rc = inc.root_cause || "Pending root-cause investigation";
+  const rules = (inc.rules || []).join(", ") || "anomaly";
+  const rc = inc.root_cause || "Service degradation";
   const diag = inc.diagnosis || rc;
-
-  const actions = [];
-  for (const [idx, act] of (inc.recommended_actions || []).entries()) {
-    if (act && typeof act === "object") {
-      const cmd = act.kubectl_command || act.action || "action";
-      const st = act.execution_status || (act.executed ? "executed" : "planned");
-      actions.push(`${idx + 1}. \`${cmd}\` (${st})`);
-    }
-  }
-  if (!actions.length && inc.action_taken) {
-    actions.push(`1. \`${inc.action_taken}\``);
-  }
-  if (!actions.length) {
-    actions.push("1. Escalated for manual operator remediation.");
-  }
-
   return (
-    `# Incident ${id}: ${target}\n\n` +
-    `- **Namespace**: \`${ns}\`\n` +
-    `- **Branch**: \`${branch}\`\n` +
-    `- **Triggers**: \`${rules}\`\n` +
-    `- **Runbook**: \`${rb}\`\n` +
-    `- **Outcome**: \`${oc}\` (\`resolved_by=${rbBy}\`)\n\n` +
-    `## Root Cause & Symptoms\n${rc}\n\n` +
-    `## Diagnosis\n${diag}\n\n` +
-    `## Remediation Trajectory\n${actions.join("\n")}\n`
+    `Generate Cloud Computing & Kubernetes SRE training scenarios and Markdown remediation runbooks ` +
+    `modeled after incident ${id} on ${ns}/${target} (branch=${branch}, triggers=${rules}).\n\n` +
+    `Root cause context: ${rc}\n` +
+    `Diagnosis signals: ${diag}\n\n` +
+    `Include symptom identification, read-only kubectl inspection commands, safe step-by-step mitigation commands, and recovery verification checks.`
   );
 }
 
@@ -54,15 +53,20 @@ export default function AdaptionModal({
   incidents = [],
   onFetchAllIncidents,
   onIngestIncident,
+  onInventDataset,
   onFetchDatasets,
   onFetchDatasetDetail,
   onStartDatasetRun,
+  onSaveDatasetRunbook,
 }) {
   const [tab, setTab] = useState("ingest"); // ingest | datasets
+  const [sourceMode, setSourceMode] = useState("incident"); // incident | custom
   const [items, setItems] = useState(incidents);
   const firstItem = incidents[0] || null;
   const [selectedId, setSelectedId] = useState(firstItem?.incident_id || "");
-  const [convertedData, setConvertedData] = useState(formatIncidentData(firstItem));
+  const [inventPrompt, setInventPrompt] = useState(buildInventPromptDraft(firstItem));
+  const [customName, setCustomName] = useState(PROMPT_TEMPLATES[0].name);
+  const [rowCount, setRowCount] = useState(10);
   const [query, setQuery] = useState("");
   const [loadingList, setLoadingList] = useState(Boolean(open && onFetchAllIncidents));
   const [busy, setBusy] = useState(false);
@@ -75,6 +79,7 @@ export default function AdaptionModal({
   const [loadingDsList, setLoadingDsList] = useState(Boolean(open && onFetchDatasets));
   const [loadingDsDetail, setLoadingDsDetail] = useState(false);
   const [adapting, setAdapting] = useState(false);
+  const [savingRbKey, setSavingRbKey] = useState("");
 
   const [error, setError] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
@@ -89,7 +94,7 @@ export default function AdaptionModal({
           setItems(fresh);
           if (fresh.length > 0 && !selectedId) {
             setSelectedId(fresh[0].incident_id);
-            setConvertedData(formatIncidentData(fresh[0]));
+            setInventPrompt(buildInventPromptDraft(fresh[0]));
           }
         })
         .catch((e) => {
@@ -132,6 +137,27 @@ export default function AdaptionModal({
     };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!open || !onFetchDatasetDetail || !selectedDsId) return;
+    const status = dsDetail?.status;
+    const name = dsDetail?.name;
+    if (!name || name === "Invented dataset") return;
+    if (status !== "running" && status !== "pending") return;
+
+    const timer = setInterval(async () => {
+      try {
+        const det = await onFetchDatasetDetail(selectedDsId);
+        setDsDetail(det);
+        if (det?.status === "succeeded" || det?.status === "failed") {
+          onFetchDatasets?.(100).then(setDatasets).catch(() => {});
+        }
+      } catch {
+        // Best-effort polling while Adaption finishes generating rows.
+      }
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [open, selectedDsId, dsDetail?.status, dsDetail?.name]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const reloadCurrentTab = async () => {
     setError("");
     if (tab === "ingest" && onFetchAllIncidents) {
@@ -141,7 +167,7 @@ export default function AdaptionModal({
         setItems(fresh);
         if (fresh.length > 0 && !fresh.some((it) => it.incident_id === selectedId)) {
           setSelectedId(fresh[0].incident_id);
-          setConvertedData(formatIncidentData(fresh[0]));
+          setInventPrompt(buildInventPromptDraft(fresh[0]));
         }
       } catch (e) {
         setError(e.message);
@@ -209,10 +235,23 @@ export default function AdaptionModal({
   );
 
   const selectIncident = (inc) => {
+    setSourceMode("incident");
     setSelectedId(inc.incident_id);
-    setConvertedData(formatIncidentData(inc));
+    setInventPrompt(buildInventPromptDraft(inc));
     setStatusMsg("");
     setError("");
+  };
+
+  const switchSourceMode = (mode) => {
+    setSourceMode(mode);
+    setStatusMsg("");
+    setError("");
+    if (mode === "custom") {
+      setInventPrompt(PROMPT_TEMPLATES[0].prompt);
+      setCustomName(PROMPT_TEMPLATES[0].name);
+    } else if (selected) {
+      setInventPrompt(buildInventPromptDraft(selected));
+    }
   };
 
   const selectDataset = async (ds) => {
@@ -247,24 +286,58 @@ export default function AdaptionModal({
     }
   };
 
-  const handleIngest = async () => {
-    if (!onIngestIncident || !selected?.incident_id) return;
+  const handleSaveToRunbook = async (rowIndex = null) => {
+    if (!onSaveDatasetRunbook || !selectedDataset?.dataset_id) return;
+    const key = rowIndex === null ? "all" : `row-${rowIndex}`;
+    setSavingRbKey(key);
+    setError("");
+    setStatusMsg("");
+    try {
+      const saved = await onSaveDatasetRunbook(selectedDataset.dataset_id, { rowIndex });
+      const kws = (saved.keywords || []).slice(0, 6).join(", ");
+      setStatusMsg(
+        `Saved ${saved.filename} (${saved.runbook_id}) to data/runbooks/ · Keywords: ${kws || "cloud_computing"}`
+      );
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSavingRbKey("");
+    }
+  };
+
+  const handleInvent = async () => {
+    const useIncident = sourceMode === "incident" && Boolean(selected?.incident_id);
+    if (!useIncident && !inventPrompt.trim()) {
+      setError("Enter a Cloud Computing prompt or select an incident.");
+      return;
+    }
     setBusy(true);
     setError("");
     setStatusMsg("");
     try {
-      const res = await onIngestIncident(selected.incident_id, convertedData);
-      const ds = res.dataset_id ? String(res.dataset_id).slice(0, 8) : "uploaded";
+      const res = onInventDataset
+        ? await onInventDataset({
+            incidentId: useIncident ? selected.incident_id : "",
+            datasetPrompt: inventPrompt.trim(),
+            name: useIncident ? selected.incident_id : customName.trim(),
+            rows: Number(rowCount) || 10,
+            subdomain: SUBDOMAIN,
+          })
+        : await onIngestIncident(selected.incident_id, inventPrompt.trim(), Number(rowCount) || 10);
+
       setStatusMsg(
-        `Converted & ingested ${res.incident_id} (${res.rows} record) into Adaptive Data (${ds})`
+        `Invented ${res.name} (${res.rows} rows · ${SUBDOMAIN}) — status: ${res.status}. Polling until ready…`
       );
       if (onFetchDatasets) {
-        onFetchDatasets(100)
-          .then((dsItems) => {
-            setDatasets(dsItems);
-            if (res.dataset_id) setSelectedDsId(res.dataset_id);
-          })
-          .catch(() => {});
+        const dsItems = await onFetchDatasets(100);
+        setDatasets(dsItems);
+        if (res.dataset_id) {
+          setSelectedDsId(res.dataset_id);
+          if (onFetchDatasetDetail) {
+            setDsDetail(await onFetchDatasetDetail(res.dataset_id));
+          }
+          setTab("datasets");
+        }
       }
     } catch (e) {
       setError(e.message);
@@ -303,12 +376,12 @@ export default function AdaptionModal({
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-[15px] font-semibold tracking-tight text-ink">
-                      Adaption Labs · Adaptive Data
+                      Adaption Labs · Invent & Runbooks
                     </h2>
                     <Tag t="info">{sentinelDatasets.length} synced</Tag>
                   </div>
                   <p className="mt-0.5 text-xs text-muted">
-                    Convert incidents one-by-one and inspect ingested datasets in your Adaption workspace
+                    Invent synthetic Cloud SRE datasets (technology.cloud_computing) and save AI rows to data/runbooks/
                   </p>
                 </div>
               </div>
@@ -337,10 +410,10 @@ export default function AdaptionModal({
 
             <div className="flex items-center gap-6 border-b border-rule px-6">
               <Tab active={tab === "ingest"} count={items.length} onClick={() => setTab("ingest")}>
-                Convert & Ingest
+                Invent Dataset (AI)
               </Tab>
               <Tab active={tab === "datasets"} count={sentinelDatasets.length} onClick={() => setTab("datasets")}>
-                Ingested Datasets
+                Workspace Datasets
               </Tab>
             </div>
 
@@ -360,129 +433,205 @@ export default function AdaptionModal({
                 <>
                   <div className="grid gap-4 md:grid-cols-[330px_minmax(0,1fr)]">
                     <div className="flex flex-col gap-2.5">
-                      <Field
-                        aria-label="Filter incidents"
-                        placeholder="Filter inc-xxx, pod, outcome…"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        className="w-full"
-                      />
-
-                      <div className="seam-well max-h-[370px] space-y-1.5 overflow-y-auto rounded-lg p-2">
-                        {loadingList && items.length === 0 ? (
-                          <div className="px-3 py-8 text-center text-xs text-muted">
-                            Loading incidents…
-                          </div>
-                        ) : filtered.length === 0 ? (
-                          <div className="px-3 py-8 text-center text-xs text-muted">
-                            {items.length === 0 ? "No incidents recorded yet" : "No matching incidents found"}
-                          </div>
-                        ) : (
-                          filtered.map((it) => {
-                            const isSelected = selected?.incident_id === it.incident_id;
-                            const oc = String(it.outcome || "pending").toLowerCase();
-                            return (
-                              <button
-                                key={it.incident_id}
-                                type="button"
-                                onClick={() => selectIncident(it)}
-                                className={`flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                                  isSelected
-                                    ? "border-accent/60 bg-paper-2 text-ink"
-                                    : "border-transparent bg-transparent text-ink-2 hover:border-rule-2 hover:bg-paper-2/60 hover:text-ink"
-                                }`}
-                              >
-                                <AlertTriangle
-                                  className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                                    isSelected ? "text-accent" : "text-muted"
-                                  }`}
-                                  aria-hidden="true"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="measured truncate text-xs font-medium text-ink">
-                                      {it.incident_id}
-                                    </span>
-                                    <Tag t={tagTone(oc)}>{oc}</Tag>
-                                  </div>
-                                  <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-muted">
-                                    <span className="measured truncate text-cool">
-                                      {it.deployment || it.pod || it.namespace || "cluster"}
-                                    </span>
-                                    <span className="measured shrink-0">
-                                      {formatTimeAgo(it.updated_at || it.created_at)}
-                                    </span>
-                                  </div>
-                                  <div className="mt-0.5 truncate text-xs text-ink-2">
-                                    {it.root_cause || "Pending diagnosis"}
-                                  </div>
-                                </div>
-                              </button>
-                            );
-                          })
-                        )}
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          variant={sourceMode === "incident" ? "primary" : "secondary"}
+                          size="sm"
+                          onClick={() => switchSourceMode("incident")}
+                        >
+                          From Incident
+                        </Button>
+                        <Button
+                          variant={sourceMode === "custom" ? "primary" : "secondary"}
+                          size="sm"
+                          onClick={() => switchSourceMode("custom")}
+                        >
+                          Custom Prompt
+                        </Button>
                       </div>
+
+                      {sourceMode === "incident" ? (
+                        <>
+                          <Field
+                            aria-label="Filter incidents"
+                            placeholder="Filter inc-xxx, pod, outcome…"
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                            className="w-full"
+                          />
+
+                          <div className="seam-well max-h-[340px] space-y-1.5 overflow-y-auto rounded-lg p-2">
+                            {loadingList && items.length === 0 ? (
+                              <div className="px-3 py-8 text-center text-xs text-muted">
+                                Loading incidents…
+                              </div>
+                            ) : filtered.length === 0 ? (
+                              <div className="px-3 py-8 text-center text-xs text-muted">
+                                {items.length === 0 ? "No incidents recorded yet" : "No matching incidents found"}
+                              </div>
+                            ) : (
+                              filtered.map((it) => {
+                                const isSelected = selected?.incident_id === it.incident_id;
+                                const oc = String(it.outcome || "pending").toLowerCase();
+                                return (
+                                  <button
+                                    key={it.incident_id}
+                                    type="button"
+                                    onClick={() => selectIncident(it)}
+                                    className={`flex w-full items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                                      isSelected
+                                        ? "border-accent/60 bg-paper-2 text-ink"
+                                        : "border-transparent bg-transparent text-ink-2 hover:border-rule-2 hover:bg-paper-2/60 hover:text-ink"
+                                    }`}
+                                  >
+                                    <AlertTriangle
+                                      className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                                        isSelected ? "text-accent" : "text-muted"
+                                      }`}
+                                      aria-hidden="true"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="measured truncate text-xs font-medium text-ink">
+                                          {it.incident_id}
+                                        </span>
+                                        <Tag t={tagTone(oc)}>{oc}</Tag>
+                                      </div>
+                                      <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-muted">
+                                        <span className="measured truncate text-cool">
+                                          {it.deployment || it.pod || it.namespace || "cluster"}
+                                        </span>
+                                        <span className="measured shrink-0">
+                                          {formatTimeAgo(it.updated_at || it.created_at)}
+                                        </span>
+                                      </div>
+                                      <div className="mt-0.5 truncate text-xs text-ink-2">
+                                        {it.root_cause || "Pending diagnosis"}
+                                      </div>
+                                    </div>
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="seam-well max-h-[385px] space-y-2 overflow-y-auto rounded-lg p-2.5">
+                          <div className="px-1 text-[11px] uppercase tracking-[0.04em] text-muted">
+                            Cloud Computing Templates
+                          </div>
+                          {PROMPT_TEMPLATES.map((tpl) => (
+                            <button
+                              key={tpl.name}
+                              type="button"
+                              onClick={() => {
+                                setCustomName(tpl.name);
+                                setInventPrompt(tpl.prompt);
+                              }}
+                              className={`flex w-full flex-col gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                                customName === tpl.name
+                                  ? "border-accent/60 bg-paper-2 text-ink"
+                                  : "border-transparent bg-transparent text-ink-2 hover:border-rule-2 hover:bg-paper-2/60 hover:text-ink"
+                              }`}
+                            >
+                              <span className="text-xs font-medium text-ink">{tpl.label}</span>
+                              <span className="measured truncate text-[11px] text-cool">{tpl.name}</span>
+                              <span className="line-clamp-2 text-[11px] text-muted">{tpl.prompt}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="seam-well flex min-w-0 flex-col rounded-lg p-4">
-                      {selected ? (
+                      {sourceMode === "incident" && !selected ? (
+                        <div className="flex h-full min-h-[280px] items-center justify-center text-xs text-muted">
+                          Select an incident on the left or switch to Custom Prompt.
+                        </div>
+                      ) : (
                         <>
                           <div className="flex flex-wrap items-start justify-between gap-2 border-b border-rule pb-3">
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
-                                <Tag t={tagTone(selected.outcome)}>{selected.outcome || "escalated"}</Tag>
-                                <Tag t="info">{selected.resolved_by || "escalated"}</Tag>
-                                {selected.runbook_used && selected.runbook_used !== "none" && (
-                                  <Tag>{selected.runbook_used}</Tag>
+                                <Tag t="info">{SUBDOMAIN}</Tag>
+                                {sourceMode === "incident" && selected ? (
+                                  <>
+                                    <Tag t={tagTone(selected.outcome)}>{selected.outcome || "escalated"}</Tag>
+                                    <Tag>{selected.predicted_branch || "incident"}</Tag>
+                                  </>
+                                ) : (
+                                  <Tag>synthetic prompt</Tag>
                                 )}
                               </div>
                               <h3 className="mt-1.5 text-[14px] font-semibold text-ink">
-                                {selected.incident_id} · {selected.deployment || selected.pod || "cluster"}
+                                {sourceMode === "incident" && selected
+                                  ? `${selected.incident_id} · ${selected.deployment || selected.pod || "cluster"}`
+                                  : customName || "Custom Cloud SRE Dataset"}
                               </h3>
                             </div>
-                            <span className="measured text-xs text-muted">
-                              {selected.predicted_branch || "incident"}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <label htmlFor="adaption-row-count" className="text-[11px] text-muted">
+                                Rows
+                              </label>
+                              <SelectField
+                                id="adaption-row-count"
+                                value={rowCount}
+                                onChange={(e) => setRowCount(Number(e.target.value))}
+                                className="min-h-[30px] px-2 text-xs"
+                              >
+                                <option value={5}>5 rows (~1 cr)</option>
+                                <option value={10}>10 rows (~1 cr)</option>
+                                <option value={25}>25 rows (~3 cr)</option>
+                              </SelectField>
+                            </div>
                           </div>
 
+                          {sourceMode === "custom" && (
+                            <div className="mt-3">
+                              <label htmlFor="adaption-custom-name" className="mb-1 block text-xs text-muted">
+                                Dataset name
+                              </label>
+                              <Field
+                                id="adaption-custom-name"
+                                value={customName}
+                                onChange={(e) => setCustomName(e.target.value)}
+                                placeholder="e.g. k8s-503-runbook"
+                                className="w-full"
+                              />
+                            </div>
+                          )}
+
                           <label
-                            htmlFor="adaption-converted-data"
+                            htmlFor="adaption-invent-prompt"
                             className="mt-3 mb-1.5 block text-xs text-muted"
                           >
-                            Converted dataset record (Markdown ideal_response for {selected.incident_id})
+                            Adaption Invent AI prompt (`dataset_prompt` · generates enhanced_prompt &amp; enhanced_completion)
                           </label>
                           <textarea
-                            id="adaption-converted-data"
-                            rows={10}
-                            value={convertedData}
-                            onChange={(e) => setConvertedData(e.target.value)}
+                            id="adaption-invent-prompt"
+                            rows={9}
+                            value={inventPrompt}
+                            onChange={(e) => setInventPrompt(e.target.value)}
                             className="measured w-full flex-1 rounded-[var(--radius-field)] border border-rule-2 bg-paper-3 p-3.5 text-xs leading-relaxed text-ink focus:border-accent"
                           />
                         </>
-                      ) : (
-                        <div className="flex h-full min-h-[280px] items-center justify-center text-xs text-muted">
-                          Select an incident on the left to convert and ingest it.
-                        </div>
                       )}
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
                     <span className="measured truncate text-xs text-muted">
-                      {selected
-                        ? `Target: ${selected.incident_id} (1 record only -> Adaptive Data)`
-                        : "No incident selected"}
+                      Mode: client.datasets.invent · subdomain: {SUBDOMAIN} · {rowCount} rows
                     </span>
                     <Button
                       variant="primary"
                       size="sm"
-                      disabled={!selected}
+                      disabled={sourceMode === "incident" ? !selected : !inventPrompt.trim()}
                       loading={busy}
-                      onClick={handleIngest}
+                      onClick={handleInvent}
                     >
-                      <AdaptionLogo className="h-3.5 w-3.5 text-accent-ink" />
-                      <span>Convert & Ingest (1 record)</span>
-                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Sparkles className="h-3.5 w-3.5 text-accent-ink" aria-hidden="true" />
+                      <span>Invent Dataset with AI ({rowCount} rows)</span>
                     </Button>
                   </div>
                 </>
@@ -607,28 +756,48 @@ export default function AdaptionModal({
 
                           {dsDetail?.rows && dsDetail.rows.length > 0 ? (
                             <div className="mt-3 max-h-[260px] flex-1 space-y-2.5 overflow-auto">
-                              {dsDetail.rows.map((row, idx) => (
-                                <div
-                                  key={idx}
-                                  className="rounded-lg border border-rule bg-paper-3 p-3 text-xs"
-                                >
-                                  <div className="measured mb-1.5 text-[11px] text-cool">
-                                    Row #{idx + 1}
+                              {dsDetail.rows.map((row, idx) => {
+                                const visibleEntries = Object.entries(row).filter(
+                                  ([k, v]) =>
+                                    dsDetail?.kind !== "invented" ||
+                                    !k.startsWith("original_") ||
+                                    String(v || "").trim() !== ""
+                                );
+                                return (
+                                  <div
+                                    key={idx}
+                                    className="rounded-lg border border-rule bg-paper-3 p-3 text-xs"
+                                  >
+                                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                                      <span className="measured text-[11px] text-cool">Row #{idx + 1}</span>
+                                      {onSaveDatasetRunbook && (
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          className="min-h-[26px] px-2 text-[11px] text-accent hover:bg-paper-2"
+                                          loading={savingRbKey === `row-${idx}`}
+                                          onClick={() => handleSaveToRunbook(idx)}
+                                        >
+                                          <BookPlus className="h-3 w-3" aria-hidden="true" />
+                                          <span>Save to Runbook (.md)</span>
+                                        </Button>
+                                      )}
+                                    </div>
+                                    <div className="space-y-1.5">
+                                      {visibleEntries.map(([k, v]) => (
+                                        <div key={k}>
+                                          <span className="measured text-[10px] uppercase tracking-[0.04em] text-muted">
+                                            {k}:
+                                          </span>
+                                          <pre className="measured mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-ink-2">
+                                            {String(v || "—")}
+                                          </pre>
+                                        </div>
+                                      ))}
+                                    </div>
                                   </div>
-                                  <div className="space-y-1.5">
-                                    {Object.entries(row).map(([k, v]) => (
-                                      <div key={k}>
-                                        <span className="measured text-[10px] uppercase tracking-[0.04em] text-muted">
-                                          {k}:
-                                        </span>
-                                        <pre className="measured mt-0.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-ink-2">
-                                          {String(v || "—")}
-                                        </pre>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           ) : dsDetail?.local_preview ? (
                             <div className="mt-3 flex flex-1 flex-col gap-2">
@@ -665,6 +834,17 @@ export default function AdaptionModal({
                         : `Showing ${sentinelDatasets.length} SENTINEL uploads (hid ${Math.max(0, datasets.length - sentinelDatasets.length)} workspace drafts)`}
                     </span>
                     <div className="flex flex-wrap items-center gap-2">
+                      {onSaveDatasetRunbook && dsDetail?.rows && dsDetail.rows.length > 0 && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          loading={savingRbKey === "all"}
+                          onClick={() => handleSaveToRunbook(null)}
+                        >
+                          <BookPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Save All Rows → Runbook (.md)</span>
+                        </Button>
+                      )}
                       {onStartDatasetRun &&
                         (dsDetail?.status || selectedDataset?.status) === "awaiting_input" && (
                           <Button

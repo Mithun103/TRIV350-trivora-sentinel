@@ -91,6 +91,7 @@ def _serialize_runbook_file(path: Path) -> dict:
         "id": parsed.id if parsed else path.stem,
         "title": parsed.title if parsed else path.stem,
         "source_incident": str(meta.get("source_incident") or "").strip(),
+        "source_dataset_id": str(meta.get("source_dataset_id") or "").strip(),
         "created_at": str(meta.get("created_at") or "").strip(),
         "branches": parsed.branches if parsed else [],
         "triggers": parsed.triggers if parsed else [],
@@ -102,13 +103,13 @@ def _serialize_runbook_file(path: Path) -> dict:
 
 
 def list_runbook_files(runbooks_dir: Path | None = None, *, incident_only: bool = True) -> list[dict]:
-    """List .md runbooks (defaulting to incident-converted runbooks only)."""
+    """List .md runbooks (defaulting to incident/Adaption-generated runbooks)."""
     directory = runbooks_dir or _RUNBOOKS_DIR
     if not directory.exists():
         return []
     items = [_serialize_runbook_file(path) for path in sorted(directory.glob("*.md")) if path.is_file()]
     if incident_only:
-        items = [it for it in items if it.get("source_incident")]
+        items = [it for it in items if it.get("source_incident") or it.get("source_dataset_id")]
     items.sort(key=lambda it: (it.get("created_at") or "", it.get("filename") or ""), reverse=True)
     return items
 
@@ -116,6 +117,123 @@ def list_runbook_files(runbooks_dir: Path | None = None, *, incident_only: bool 
 def get_runbook_file(filename: str, runbooks_dir: Path | None = None) -> dict:
     """Read one validated .md runbook file by filename."""
     return _serialize_runbook_file(_resolve_runbook_path(filename, runbooks_dir))
+
+
+_SRE_KEYWORD_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("503", r"\b503\b"),
+    ("502", r"\b502\b"),
+    ("500", r"\b500\b"),
+    ("504", r"\b504\b"),
+    ("429", r"\b429\b"),
+    ("connection refused", r"connection\s+refused"),
+    ("timeout", r"timed?\s*out|timeout"),
+    ("oomkilled", r"oom\s*killed|exit\s+code\s+137"),
+    ("crashloopbackoff", r"crashloopbackoff"),
+    ("backoff", r"back-?off"),
+    ("api-service", r"api-service"),
+    ("loadgen", r"loadgen"),
+    ("db_pool", r"db[_ ]?pool|connection\s+pool"),
+    ("cpu", r"\bcpu\b|throttl"),
+    ("memory", r"\bmemory\b|\brss\b"),
+    ("latency", r"latency|slow"),
+    ("probe", r"liveness|readiness|probe"),
+    ("rollout", r"rollout|deployment|replica"),
+    ("autoscaling", r"autoscal|\bhpa\b"),
+    ("dns", r"\bdns\b|coredns"),
+)
+
+
+def extract_sre_keywords(text: str, extra: list[str] | None = None, *, limit: int = 12) -> list[str]:
+    """Extract lowercase Kubernetes/Cloud SRE matching keywords from runbook text."""
+    seen: list[str] = []
+    for raw in extra or []:
+        tok = str(raw or "").strip().lower()
+        if tok and tok not in seen:
+            seen.append(tok)
+    lowered = str(text or "").lower()
+    for label, pattern in _SRE_KEYWORD_PATTERNS:
+        if len(seen) >= limit:
+            break
+        if label not in seen and re.search(pattern, lowered):
+            seen.append(label)
+    return seen[:limit]
+
+
+def save_runbook_markdown(
+    *,
+    title: str,
+    content: str,
+    source_incident: str = "",
+    source_dataset_id: str = "",
+    triggers: list[str] | None = None,
+    branches: list[str] | None = None,
+    keywords: list[str] | None = None,
+    auto_actions: list[str] | None = None,
+    escalate_when: list[str] | None = None,
+    runbooks_dir: Path | None = None,
+) -> dict:
+    """Persist a structured Markdown runbook with YAML frontmatter into data/runbooks/."""
+    from datetime import datetime, timezone
+
+    clean_title = str(title or "").strip()
+    clean_content = str(content or "").strip()
+    if not clean_title or not clean_content:
+        raise ValueError("title and content are required")
+
+    rb_dir = runbooks_dir or _RUNBOOKS_DIR
+    rb_dir.mkdir(parents=True, exist_ok=True)
+    max_num = 11
+    for p in rb_dir.glob("RB-*.md"):
+        m = re.match(r"^RB-(\d+)", p.name, re.IGNORECASE)
+        if m:
+            max_num = max(max_num, int(m.group(1)))
+    rb_id = f"RB-{max_num + 1:03d}"
+    slug = re.sub(r"[^a-z0-9]+", "-", clean_title.lower()).strip("-")[:48] or "custom-runbook"
+    filename = f"{rb_id}-{slug}.md"
+
+    frontmatter: dict[str, object] = {
+        "id": rb_id,
+        "title": clean_title,
+    }
+    if str(source_incident or "").strip():
+        frontmatter["source_incident"] = str(source_incident).strip()
+    if str(source_dataset_id or "").strip():
+        frontmatter["source_dataset_id"] = str(source_dataset_id).strip()
+    frontmatter["created_at"] = datetime.now(timezone.utc).isoformat()
+
+    clean_triggers = [str(t).strip() for t in (triggers or []) if str(t).strip()] or ["log_error_burst"]
+    clean_branches = [str(b).strip() for b in (branches or []) if str(b).strip()] or [
+        "app_degraded",
+        "container_crash",
+        "resource_pressure",
+    ]
+    clean_keywords = extract_sre_keywords(f"{clean_title}\n{clean_content}", keywords)
+    clean_actions = [str(a).strip() for a in (auto_actions or []) if str(a).strip()] or ["kubectl_command"]
+    clean_escalate = [str(e).strip() for e in (escalate_when or []) if str(e).strip()] or [
+        "Cause persists after applying documented remediation"
+    ]
+
+    frontmatter.update(
+        {
+            "alert_types": ["incident", "precaution"],
+            "branches": clean_branches,
+            "triggers": clean_triggers,
+            "keywords": clean_keywords,
+            "auto_actions": clean_actions,
+            "escalate_when": clean_escalate,
+        }
+    )
+    md_text = f"---\n{yaml.safe_dump(frontmatter, sort_keys=False).strip()}\n---\n\n# {rb_id}: {clean_title}\n\n{clean_content}\n"
+    out_path = rb_dir / filename
+    out_path.write_text(md_text, encoding="utf-8")
+    return {
+        "runbook_id": rb_id,
+        "filename": filename,
+        "path": str(out_path),
+        "title": clean_title,
+        "keywords": clean_keywords,
+        "triggers": clean_triggers,
+    }
 
 
 def _build_search_corpus(watcher_result: dict, snapshot: dict) -> str:
