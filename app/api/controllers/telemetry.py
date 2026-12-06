@@ -15,7 +15,12 @@ from pydantic import BaseModel
 import app.config as cfg
 from app.ai import analyze_with_ai
 from app.ai.runbook_loader import RUNBOOKS_DIR, list_runbook_files
-from app.services.adaption_service import ingest_incident_to_adaption, ingest_runbook_to_adaption
+from app.services.adaption_service import (
+    get_adaption_dataset_detail,
+    ingest_incident_to_adaption,
+    ingest_runbook_to_adaption,
+    list_adaption_datasets,
+)
 from app.services.eks_service import collect
 from app.services.incident_memory import assign_incident, delete_incident, escalate_incident, list_incidents, update_incident_outcome
 from app.services.monitor_worker import (
@@ -353,15 +358,10 @@ async def create_runbook_md(body: RunbookCreateRequest) -> JSONResponse:
     return JSONResponse({"runbook_id": rb_id, "filename": filename, "incident": None})
 
 
-class AdaptionIngestIncidentRequest(BaseModel):
-    incident_id: str
-    converted_data: str = ""
-
-
-@router.post("/adaption/ingest-incident", summary="Convert and ingest one clicked incident into Adaption Adaptive Data")
-async def adaption_ingest_incident(body: AdaptionIngestIncidentRequest) -> JSONResponse:
+async def _run_adaption_call(fn, *args) -> JSONResponse:
+    """Execute blocking Adaption SDK call with consistent HTTP error mapping."""
     try:
-        res = await asyncio.to_thread(ingest_incident_to_adaption, body.incident_id, body.converted_data)
+        res = await asyncio.to_thread(fn, *args)
         return JSONResponse(res)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -369,6 +369,32 @@ async def adaption_ingest_incident(body: AdaptionIngestIncidentRequest) -> JSONR
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Adaption Adaptive Data error: {exc}") from exc
+
+
+@router.get("/adaption/datasets", summary="List datasets uploaded to Adaption Adaptive Data")
+async def adaption_list_datasets(limit: int = Query(default=50, ge=1, le=100)) -> JSONResponse:
+    try:
+        items = await asyncio.to_thread(list_adaption_datasets, limit)
+        return JSONResponse({"datasets": items, "count": len(items)})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Adaption Adaptive Data error: {exc}") from exc
+
+
+@router.get("/adaption/datasets/{dataset_id}", summary="Inspect metadata and preview rows for one Adaption dataset")
+async def adaption_get_dataset(dataset_id: str) -> JSONResponse:
+    return await _run_adaption_call(get_adaption_dataset_detail, dataset_id)
+
+
+class AdaptionIngestIncidentRequest(BaseModel):
+    incident_id: str
+    converted_data: str = ""
+
+
+@router.post("/adaption/ingest-incident", summary="Convert and ingest one clicked incident into Adaption Adaptive Data")
+async def adaption_ingest_incident(body: AdaptionIngestIncidentRequest) -> JSONResponse:
+    return await _run_adaption_call(ingest_incident_to_adaption, body.incident_id, body.converted_data)
 
 
 class AdaptionIngestRequest(BaseModel):
@@ -377,12 +403,4 @@ class AdaptionIngestRequest(BaseModel):
 
 @router.post("/adaption/ingest-runbook", summary="Ingest one selected .md runbook into Adaption Adaptive Data")
 async def adaption_ingest_runbook(body: AdaptionIngestRequest) -> JSONResponse:
-    try:
-        res = await asyncio.to_thread(ingest_runbook_to_adaption, body.filename)
-        return JSONResponse(res)
-    except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Adaption Adaptive Data error: {exc}") from exc
+    return await _run_adaption_call(ingest_runbook_to_adaption, body.filename)

@@ -41,10 +41,10 @@ export const ledTone = {
 
 export function tagTone(st) {
   const s = String(st || "").toLowerCase();
-  if (["healthy", "resolved", "escalated_resolved", "ok", "analyzed", "supported", "recovered", "executed", "fix"].includes(s)) return "ok";
-  if (["precaution", "pending", "warning", "cooldown", "assigned", "mitigated", "open", "paused", "mitigation", "buys_time"].includes(s)) return "warn";
+  if (["healthy", "resolved", "escalated_resolved", "ok", "analyzed", "supported", "recovered", "executed", "fix", "succeeded"].includes(s)) return "ok";
+  if (["precaution", "pending", "warning", "cooldown", "assigned", "mitigated", "open", "paused", "mitigation", "buys_time", "awaiting_input"].includes(s)) return "warn";
   if (["firing", "critical", "high", "failed", "error", "refuted", "unresolved", "unrecoverable", "escalated", "unready", "recurred", "blocked_by_policy", "blocked_repeat"].includes(s)) return "crit";
-  if (["starting", "observe", "think", "act", "verify"].includes(s)) return "active";
+  if (["starting", "observe", "think", "act", "verify", "running"].includes(s)) return "active";
   return "muted";
 }
 

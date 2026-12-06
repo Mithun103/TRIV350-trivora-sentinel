@@ -228,6 +228,25 @@ export function useTelemetry() {
         return d;
     };
 
+    const fetchAdaptionDatasets = useCallback(async (limit = 100) => {
+        const r = await fetch(url(`/api/v1/telemetry/adaption/datasets?limit=${limit}`));
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        const d = await r.json();
+        return d.datasets || [];
+    }, [url]);
+
+    const fetchAdaptionDatasetDetail = useCallback(async (datasetId) => {
+        const r = await fetch(url(`/api/v1/telemetry/adaption/datasets/${encodeURIComponent(datasetId)}`));
+        if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.detail || `HTTP ${r.status}`);
+        }
+        return await r.json();
+    }, [url]);
+
     const setMonitoredPods = async (podsOrNull) => {
         setMonitoredPodsState(podsOrNull);
         try {
@@ -267,6 +286,6 @@ export function useTelemetry() {
         base, setBase, conn, lastEventAt, payload, tel: payload?.telemetry || {}, podWatchers: payload?.pod_watchers || [],
         status, ai, aiResponse, incidents, history, scanning, notice, setNotice, monitoredPods,
         connect, refresh, fetchIncidents, resume, resolveAndResume, assignIncident, updateIncidentOutcome,
-        escalateIncident, deleteIncident, saveRunbook, ingestIncidentToAdaption, setMonitoredPods, scanNow
+        escalateIncident, deleteIncident, saveRunbook, ingestIncidentToAdaption, fetchAdaptionDatasets, fetchAdaptionDatasetDetail, setMonitoredPods, scanNow
     };
 }
