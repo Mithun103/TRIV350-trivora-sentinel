@@ -10,3 +10,21 @@ data/incident_memory.json
 *.crt
 *.pem
 .pytest_cache/
+
+# Agent / IDE skills & metadata
+.agent/
+.agents/
+.claude/
+.cursor/
+.gemini/
+.kiro/
+.impeccable/
+.vscode/
+.idea/
+
+# Frontend / OS / logs
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+

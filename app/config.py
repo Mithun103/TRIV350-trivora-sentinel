@@ -74,6 +74,17 @@ BEDROCK_TEMPERATURE      = _env_float("BEDROCK_TEMPERATURE", 0.1)
 MONGO_URI             = os.getenv("MONGO_URI", "mongodb://localhost:27017")
 MONGO_DATABASE        = os.getenv("MONGO_DATABASE", "sentinel")
 
+# ── Slack Escalation ─────────────────────────────────────────────────────────
+
+SLACK_WEBHOOK_URL     = _env_opt("SLACK_WEBHOOK_URL")
+SLACK_BOT_TOKEN       = _env_opt("SLACK_BOT_TOKEN")
+SLACK_CHANNEL         = _env_opt("SLACK_CHANNEL") or "#incidents"
+
+# ── Adaption Labs (Continuous Learning & Runbook Synthesis) ──────────────────
+
+ADAPTION_API_KEY      = _env_opt("ADAPTION_API_KEY")
+ADAPTION_MODEL        = os.getenv("ADAPTION_MODEL", "qwen3.5-397b").strip()
+
 # ── Mock Mode (single-pod simulation without real AWS/K8s credentials) ───────
 
 MOCK_MODE             = _env_bool("MOCK_MODE", True)
@@ -105,16 +116,16 @@ ERROR_LOG_HIGH_THRESHOLD         = _env_int("ERROR_LOG_HIGH_THRESHOLD", 4)
 AUTO_EXECUTE_ACTIONS             = _env_bool("AUTO_EXECUTE_ACTIONS", True)
 SINGLE_INCIDENT_LOCK             = _env_bool("SINGLE_INCIDENT_LOCK", True)
 MAX_AGENT_ITERATIONS             = _env_int("MAX_AGENT_ITERATIONS", 4)
-MAX_INSPECTIONS_PER_INCIDENT     = _env_int("MAX_INSPECTIONS_PER_INCIDENT", 16)
+MAX_INSPECTIONS_PER_INCIDENT     = _env_int("MAX_INSPECTIONS_PER_INCIDENT", 24)
 MAX_ACTIONS_PER_INCIDENT         = _env_int("MAX_ACTIONS_PER_INCIDENT", 6)
-MAX_INCIDENT_MINUTES             = _env_float("MAX_INCIDENT_MINUTES", 5.0)
+MAX_INCIDENT_MINUTES             = _env_float("MAX_INCIDENT_MINUTES", 8.0)
 MAX_AUTO_RISK_LEVEL              = os.getenv("MAX_AUTO_RISK_LEVEL", "medium").strip().lower()
 VERIFY_WAIT_SECONDS              = _env_float("VERIFY_WAIT_SECONDS", 10.0)
 SELF_CHANGE_SUPPRESS_SECONDS     = _env_int("SELF_CHANGE_SUPPRESS_SECONDS", 90)
 SYSTEM_DESCRIPTION               = _env_opt("SYSTEM_DESCRIPTION") or "Kubernetes microservice workloads running in a single scoped namespace"
 AUTO_RESOLVE_HEALTHY_POLLS       = _env_int("AUTO_RESOLVE_HEALTHY_POLLS", 6)
 PENDING_INCIDENT_COOLDOWN_S      = _env_int("PENDING_INCIDENT_COOLDOWN_S", 600)
-REMEDIATION_COOLDOWN_SECONDS     = _env_int("REMEDIATION_COOLDOWN_SECONDS", 180)
+REMEDIATION_COOLDOWN_SECONDS     = _env_int("REMEDIATION_COOLDOWN_SECONDS", 15)
 MAX_AUTO_REPLICAS                = _env_int("MAX_AUTO_REPLICAS", 3)
 MAX_AUTO_MEMORY_MI               = _env_int("MAX_AUTO_MEMORY_MI", 2048)
 CPU_WARN_MILLICORES    = _env_int("CPU_WARN_MILLICORES", 650)

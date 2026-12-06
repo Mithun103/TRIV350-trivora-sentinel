@@ -36,6 +36,7 @@ _SAFE_ACTIONS = {
     "patch_memory_limit",
     "set_feature_flag",
     "redis_command",
+    "kubectl_command",
 }
 _DANGEROUS_REDIS_OPS = {"FLUSHALL", "FLUSHDB", "SHUTDOWN", "CONFIG", "SLAVEOF", "REPLICAOF", "EVAL", "EVALSHA", "SCRIPT", "DEBUG", "BGSAVE", "SAVE", "CLIENT", "ACL", "MIGRATE", "RESTORE"}
 _SAFE_REDIS_WRITE_OPS = {"SET", "MSET", "DEL", "EXPIRE"}
@@ -68,6 +69,7 @@ def get_actions_description() -> str:
             f"- patch_memory_limit(namespace, deployment, memory_mi[128..{max_mem}]): Increase container memory limit by up to 1.5x. Undo: patch_memory_limit to prior value. When to use: confirmed OOMKilled / exit code 137.",
             "- set_feature_flag(namespace, flag_name, value): Set application runtime feature flag cleanly (`SET <flag> <on|off>`).",
             "- redis_command(namespace, command): Run safe non-destructive Redis key remediation (`redis-cli SET/MSET/DEL <keys>`). Policy blocks dangerous admin ops (`FLUSHALL`, `CONFIG`, `SHUTDOWN`, etc.).",
+            "- kubectl_command(namespace, command): Execute any safe dynamic kubectl remediation command (e.g. `kubectl set env deployment/<name> KEY=VAL -n <ns>`, `kubectl set resources ...`, `kubectl scale ...`, `kubectl rollout ...`). Policy only blocks destructive ops (`delete`, `drain`, `cordon`, secrets).",
         ]
     )
 
@@ -95,6 +97,8 @@ def clear_self_changes() -> None:
 
 def _normalize_action_kind(act: dict) -> str:
     raw_action = str(act.get("action") or act.get("tool_or_action") or "").strip().lower()
+    if raw_action == "kubectl_command":
+        return "kubectl_command"
     raw = f"{raw_action} {act.get('kubectl_command', '')}".lower()
     if raw_action == "redis_command" or "redis-cli" in raw:
         return "redis_command"
@@ -114,7 +118,7 @@ def _normalize_action_kind(act: dict) -> str:
 def _extract_typed_args(act: dict, kind: str, snapshot: dict) -> dict[str, Any]:
     """Build strict validated parameter dict from `act['args']` or structured legacy fields."""
     args = dict(act.get("args") or {})
-    cmd = str(act.get("kubectl_command") or "")
+    cmd = str(args.get("command") or act.get("kubectl_command") or "")
     target = str(act.get("target") or "")
 
     default_ns = str(snapshot.get("namespace") or getattr(cfg, "K8S_NAMESPACE", None) or cfg.EKS_NAMESPACE)
@@ -137,8 +141,10 @@ def _extract_typed_args(act: dict, kind: str, snapshot: dict) -> dict[str, Any]:
                 deploy = parts[0] if len(parts) == 3 else str(pods[0]["name"])
 
     parsed: dict[str, Any] = {"namespace": ns}
-    if kind in {"rollout_restart", "rollout_undo", "scale_deployment", "patch_memory_limit"}:
+    if kind in {"rollout_restart", "rollout_undo", "scale_deployment", "patch_memory_limit", "kubectl_command"}:
         parsed["deployment"] = deploy
+    if kind == "kubectl_command":
+        parsed["command"] = cmd
     if kind == "scale_deployment":
         rep = args.get("replicas")
         if rep is None and cmd:
@@ -171,6 +177,8 @@ def _extract_typed_args(act: dict, kind: str, snapshot: dict) -> dict[str, Any]:
             except ValueError:
                 pass
         parsed["deployment"] = "redis"
+        if flag_name and not flag_name.startswith(("flag:", "chaos:")):
+            flag_name = f"flag:{flag_name}"
         parsed["flag_name"] = flag_name
         parsed["value"] = flag_val
     elif kind == "redis_command":
@@ -205,8 +213,7 @@ def is_workload_in_transition(apps: k8s.AppsV1Api, v1: k8s.CoreV1Api | None, dep
     if (
         isinstance(desired, int)
         and isinstance(updated, int)
-        and isinstance(ready, int)
-        and (updated != desired or ready != desired or (isinstance(unavailable, int) and unavailable > 0))
+        and updated != desired
     ):
         return (
             True,
@@ -277,6 +284,12 @@ def policy_gate_action(
         fv = args.get("value", "")
         if not fn or not re.match(r"^[a-z0-9:_-]+$", fn, re.IGNORECASE) or fv not in {"on", "off"}:
             return False, "skipped", f"Policy blocked: invalid flag_name/value ({fn}={fv})", args, ""
+    if kind == "kubectl_command":
+        cmd_str = str(args.get("command") or act.get("kubectl_command") or "").strip()
+        if not cmd_str or _SHELL_META_RE.search(cmd_str) or _DANGEROUS_RE.search(cmd_str) or "secret" in cmd_str.lower():
+            return False, "blocked_by_policy", "Policy blocked: destructive or unsafe command", args, ""
+        args["command"] = cmd_str
+
     if kind == "redis_command":
         rc = _parse_redis_write_args(args.get("command", ""))
         if rc is None:
@@ -301,13 +314,14 @@ def policy_gate_action(
         return False, "blocked_repeat", f"Policy blocked: already tried '{sig}' without new evidence", args, sig
 
     deploy_key = f"{req_ns}/{deploy}"
-    if kind not in {"set_feature_flag", "redis_command"}:
-        cooldown_s = float(getattr(cfg, "REMEDIATION_COOLDOWN_SECONDS", 180))
+    if kind not in {"set_feature_flag", "redis_command", "kubectl_command"}:
+        cooldown_s = float(getattr(cfg, "REMEDIATION_COOLDOWN_SECONDS", 15))
         last_rem = _remediation_cooldowns.get(deploy_key, 0.0)
         now = time.monotonic()
         if cooldown_s > 0 and last_rem > 0.0 and (now - last_rem) < cooldown_s:
-            rem_left = int(cooldown_s - (now - last_rem))
-            return False, "cooldown", f"Deployment cooldown active ({rem_left}s remaining) for {deploy_key}", args, sig
+            rem_left = cooldown_s - (now - last_rem)
+            logger.info("Deployment cooldown active (%.1fs remaining) for %s — waiting before executing %s", rem_left, deploy_key, kind)
+            time.sleep(rem_left)
 
     if kind == "scale_deployment":
         now = time.monotonic()
@@ -339,16 +353,21 @@ def _apply_rollout_restart(apps: k8s.AppsV1Api, deploy: str, ns: str, *, inciden
     return f"Restarted deployment/{deploy} in {ns} (tagged sentinel.io/last-action)"
 
 
-def _apply_scale_deployment(apps: k8s.AppsV1Api, deploy: str, ns: str, requested_rep: int | None, *, incident_id: str = "") -> tuple[bool, str, str]:
+def _apply_scale_deployment(apps: k8s.AppsV1Api, deploy: str, ns: str, requested_rep: int | None, *, incident_id: str = "", allow_exact: bool = False) -> tuple[bool, str, str]:
     max_rep = max(1, int(getattr(cfg, "MAX_AUTO_REPLICAS", 3)))
     scale_obj = apps.read_namespaced_deployment_scale(name=deploy, namespace=ns, _request_timeout=_TIMEOUT)
     spec_rep = getattr(getattr(scale_obj, "spec", None), "replicas", None)
     current = int(spec_rep) if isinstance(spec_rep, int) and spec_rep >= 0 else 1
 
     requested = int(requested_rep) if isinstance(requested_rep, int) else (current + 1)
-    desired = max(1, min(requested, current + 1, max_rep))
-    if current >= max_rep or desired <= current:
-        return False, "capped", f"Already at {current}/{max_rep} replicas — scaling capped"
+    if allow_exact:
+        desired = max(1, min(requested, max_rep))
+        if desired == current:
+            return False, "skipped", f"Deployment {ns}/{deploy} already at {current} replica(s)"
+    else:
+        desired = max(1, min(requested, current + 1, max_rep))
+        if current >= max_rep or desired <= current:
+            return False, "capped", f"Already at {current}/{max_rep} replicas — scaling capped"
 
     apps.patch_namespaced_deployment_scale(
         name=deploy, namespace=ns, body={"spec": {"replicas": desired}}, _request_timeout=_TIMEOUT
@@ -443,6 +462,119 @@ def _parse_redis_write_args(cmd: str) -> list[str] | None:
     if op == "SET" and len(args) < 3:
         return None
     return [op, *args[1:]]
+
+
+def _exec_kubectl_command(apps: k8s.AppsV1Api, cmd_str: str, default_ns: str, *, incident_id: str = "") -> tuple[bool, str, str]:
+    """Execute safe dynamic kubectl commands via K8s API (set env/resources, scale, rollout) or subprocess fallback."""
+    import shlex
+    import subprocess
+
+    tokens = shlex.split(cmd_str)
+    if not tokens:
+        return False, "failed", "Empty command"
+
+    idx = 1 if tokens[0].lower() == "kubectl" else 0
+    ns = default_ns
+    clean: list[str] = []
+    i = idx
+    while i < len(tokens):
+        t = tokens[i]
+        if t in {"-n", "--namespace"} and i + 1 < len(tokens):
+            ns = tokens[i + 1]
+            i += 2
+            continue
+        if t.startswith(("-n=", "--namespace=")):
+            ns = t.split("=", 1)[1]
+            i += 1
+            continue
+        clean.append(t)
+        i += 1
+
+    if len(clean) >= 3 and clean[0] == "set" and clean[1] == "env":
+        target = clean[2].split("/", 1)[-1]
+        dep_obj = apps.read_namespaced_deployment(name=target, namespace=ns, _request_timeout=10.0)
+        containers = list(getattr(dep_obj.spec.template.spec, "containers", None) or [])
+        if not containers:
+            return False, "failed", f"No containers in {ns}/{target}"
+        c_name = containers[0].name
+        kv_pairs: list[dict] = []
+        for tok in clean[3:]:
+            if tok.startswith(("-c=", "--containers=")):
+                c_name = tok.split("=", 1)[1]
+            elif "=" in tok and not tok.startswith("-"):
+                k, v = tok.split("=", 1)
+                kv_pairs.append({"name": k, "value": v})
+        if not kv_pairs:
+            return False, "failed", "No KEY=VALUE env pairs provided"
+        anns = _sentinel_annotations("kubectl_command", incident_id)
+        patch = {
+            "spec": {
+                "template": {
+                    "metadata": {"annotations": {"kubectl.kubernetes.io/restartedAt": datetime.now(timezone.utc).isoformat(), **anns}},
+                    "spec": {"containers": [{"name": c_name, "env": kv_pairs}]},
+                }
+            }
+        }
+        apps.patch_namespaced_deployment(name=target, namespace=ns, body=patch, _request_timeout=10.0)
+        desc = " ".join(f"{p['name']}={p['value']}" for p in kv_pairs)
+        return True, "executed", f"Updated env on deployment/{target} ({c_name}) in {ns}: {desc}"
+
+    if len(clean) >= 3 and clean[0] == "set" and clean[1] == "resources":
+        target = clean[2].split("/", 1)[-1]
+        dep_obj = apps.read_namespaced_deployment(name=target, namespace=ns, _request_timeout=10.0)
+        containers = list(getattr(dep_obj.spec.template.spec, "containers", None) or [])
+        if not containers:
+            return False, "failed", f"No containers in {ns}/{target}"
+        c_name = containers[0].name
+        limits: dict[str, str] = {}
+        requests_map: dict[str, str] = {}
+        for tok in clean[3:]:
+            if tok.startswith(("-c=", "--containers=")):
+                c_name = tok.split("=", 1)[1]
+            elif tok.startswith("--limits="):
+                for part in tok.split("=", 1)[1].split(","):
+                    if "=" in part:
+                        rk, rv = part.split("=", 1)
+                        limits[rk.strip()] = rv.strip()
+            elif tok.startswith("--requests="):
+                for part in tok.split("=", 1)[1].split(","):
+                    if "=" in part:
+                        rk, rv = part.split("=", 1)
+                        requests_map[rk.strip()] = rv.strip()
+        res_body: dict = {}
+        if limits:
+            res_body["limits"] = limits
+        if requests_map:
+            res_body["requests"] = requests_map
+        if not res_body:
+            return False, "failed", "No --limits or --requests provided"
+        patch = {"spec": {"template": {"spec": {"containers": [{"name": c_name, "resources": res_body}]}}}}
+        apps.patch_namespaced_deployment(name=target, namespace=ns, body=patch, _request_timeout=10.0)
+        return True, "executed", f"Updated resources on deployment/{target} ({c_name}) in {ns}: {res_body}"
+
+    if len(clean) >= 2 and clean[0] == "scale":
+        target = clean[1].split("/", 1)[-1]
+        m = _REPLICAS_RE.search(cmd_str)
+        reps = int(m.group(1)) if m else None
+        return _apply_scale_deployment(apps, target, ns, reps, incident_id=incident_id, allow_exact=True)
+
+    if len(clean) >= 3 and clean[0] == "rollout":
+        sub = clean[1].lower()
+        target = clean[2].split("/", 1)[-1]
+        if sub == "restart":
+            return True, "executed", _apply_rollout_restart(apps, target, ns, incident_id=incident_id)
+        if sub == "undo":
+            return True, "executed", _apply_rollout_undo(apps, target, ns, incident_id=incident_id)
+        if sub == "status":
+            dep_obj = apps.read_namespaced_deployment(name=target, namespace=ns, _request_timeout=10.0)
+            des = int(getattr(dep_obj.spec, "replicas", 1) or 1)
+            rdy = int(getattr(dep_obj.status, "ready_replicas", 0) or 0)
+            return True, "executed", f"deployment/{target} status: {rdy}/{des} ready"
+
+    proc = subprocess.run(tokens, capture_output=True, text=True, timeout=20)
+    ok = proc.returncode == 0
+    msg = (proc.stdout or proc.stderr or "").strip()[:300] or f"exit={proc.returncode}"
+    return ok, ("executed" if ok else "failed"), msg
 
 
 def _exec_redis_args(v1: k8s.CoreV1Api, apps: k8s.AppsV1Api, ns: str, redis_args: list[str]) -> tuple[bool, str, str]:
@@ -552,7 +684,7 @@ def execute_recommended_actions(
             deploy = str(typed.get("deployment") or "")
             deploy_key = f"{ns}/{deploy}"
 
-            if kind not in {"set_feature_flag", "redis_command"}:
+            if kind not in {"set_feature_flag", "redis_command", "kubectl_command"}:
                 in_trans, trans_msg = is_workload_in_transition(apps, v1, deploy, ns)
                 if in_trans:
                     updated.update(executed=False, execution_status="blocked_in_transition", execution_message=trans_msg)
@@ -578,6 +710,9 @@ def execute_recommended_actions(
                         did_exec, ex_status, msg = False, "blocked_by_policy", "Unsafe Redis command rejected"
                     else:
                         did_exec, ex_status, msg = _exec_redis_args(v1, apps, ns, r_args)
+                elif kind == "kubectl_command":
+                    cmd_str = str(typed.get("command") or act.get("kubectl_command") or "").strip()
+                    did_exec, ex_status, msg = _exec_kubectl_command(apps, cmd_str, ns, incident_id=incident_id)
                 else:
                     msg = _apply_patch_memory(apps, deploy, ns, typed.get("memory_mi"), incident_id=incident_id)
                     did_exec, ex_status = True, "executed"
@@ -586,7 +721,7 @@ def execute_recommended_actions(
                 if sig:
                     local_sigs.add(sig)
                 if did_exec:
-                    if kind not in {"set_feature_flag", "redis_command"}:
+                    if kind not in {"set_feature_flag", "redis_command", "kubectl_command"}:
                         _remediation_cooldowns[deploy_key] = time.monotonic()
                     logger.info("AUTO-EXECUTED [%s]: %s", kind, msg)
                 updated.update(executed=did_exec, execution_status=ex_status, execution_message=msg)

@@ -254,6 +254,26 @@ BEDROCK_TOOL_CONFIG: dict = {
                 },
             }
         },
+        {
+            "toolSpec": {
+                "name": "lookup_runbook",
+                "description": (
+                    "Optional: look up an SRE runbook by ID (e.g. 'RB-003') or keyword/symptom query "
+                    "(e.g. 'CrashLoopBackOff', 'db pool', 'oom'). Call only when you want runbook guidance."
+                ),
+                "inputSchema": {
+                    "json": {
+                        "type": "object",
+                        "properties": {
+                            "runbook_id": {"type": "string", "description": "Optional runbook ID like RB-003"},
+                            "query": {"type": "string", "description": "Optional symptom/keyword to search"},
+                            "reason": {"type": "string", "description": "Why looking up a runbook"},
+                        },
+                        "required": ["reason"],
+                    }
+                },
+            }
+        },
     ]
 }
 
@@ -293,6 +313,24 @@ def _format_probe(probe_obj) -> str | None:
         cmd = " ".join(probe_obj.exec.command or [])
         return f"exec [{cmd[:80]}]"
     return "configured"
+
+
+_SECRET_KEY_RE = re.compile(r"(?:secret|token|password|passwd|api_?key|private_?key|credential|auth|cert)", re.IGNORECASE)
+
+
+def _extract_non_secret_env(container_spec) -> dict[str, str]:
+    """Return literal inline env values (e.g. FAULT, APP_VERSION, RPS) while hiding secrets and external refs."""
+    out: dict[str, str] = {}
+    for e in getattr(container_spec, "env", None) or []:
+        name = getattr(e, "name", None)
+        val = getattr(e, "value", None)
+        if not name or val is None or getattr(e, "value_from", None):
+            continue
+        if _SECRET_KEY_RE.search(str(name)):
+            out[str(name)] = "<redacted>"
+        else:
+            out[str(name)] = str(val)[:120]
+    return out
 
 
 def _extract_env_metadata(container_spec) -> tuple[list[str], list[str]]:
@@ -420,6 +458,7 @@ def _live_describe_pod(v1: k8s.CoreV1Api, pod_name: str, ns: str) -> dict:
                 "requests": dict((res.requests or {}) if res else {}),
                 "liveness_probe": _format_probe(sc.liveness_probe),
                 "readiness_probe": _format_probe(sc.readiness_probe),
+                "env": _extract_non_secret_env(sc),
                 "env_keys": env_keys,
                 "env_from": env_from,
             }
@@ -554,6 +593,7 @@ def _live_get_deployment(apps: k8s.AppsV1Api, deploy_name: str, ns: str) -> dict
                 "limits": dict((res.limits or {}) if res else {}),
                 "liveness_probe": _format_probe(c.liveness_probe),
                 "readiness_probe": _format_probe(c.readiness_probe),
+                "env": _extract_non_secret_env(c),
                 "env_keys": env_keys,
                 "env_from": env_from,
             }
@@ -803,10 +843,18 @@ def _run_flexible_kubectl_inspect(
     if verb == "exec":
         if "redis-cli" not in clean:
             return {"live": True, "data_available": False, "error": "Policy blocked: inspect exec only permits read-only redis-cli"}
-        target_tok = next((t.lower() for t in clean[: clean.index("redis-cli")] if "redis" in t.lower()), "")
-        if not target_tok:
-            return {"live": True, "data_available": False, "error": "Policy blocked: read-only exec allowed only on redis"}
-        r_args = clean[clean.index("redis-cli") + 1 :]
+        raw_r_args = clean[clean.index("redis-cli") + 1 :]
+        # Strip optional `-h <host>` if AI ran `exec deploy/shop-service -- redis-cli -h redis ...`
+        r_args: list[str] = []
+        skip_next = False
+        for tok in raw_r_args:
+            if skip_next:
+                skip_next = False
+                continue
+            if tok == "-h":
+                skip_next = True
+                continue
+            r_args.append(tok)
         if not r_args or r_args[0].upper() not in _READONLY_REDIS_CMDS:
             return {"live": True, "data_available": False, "error": f"Policy blocked: redis-cli command must be read-only {sorted(_READONLY_REDIS_CMDS)}"}
         pods = v1.list_namespaced_pod(namespace=ns, _request_timeout=_TIMEOUT).items or []
@@ -865,28 +913,51 @@ def _run_flexible_kubectl_inspect(
         for k in kinds:
             if k in {"pod", "pods", "po"}:
                 items = v1.list_namespaced_pod(ns, _request_timeout=_TIMEOUT).items or []
-                result["pods"] = [
-                    {
+                pod_rows = []
+                for p in items:
+                    if target_name and p.metadata.name != target_name and target_name not in p.metadata.name:
+                        continue
+                    row: dict[str, Any] = {
                         "name": p.metadata.name,
                         "phase": p.status.phase if p.status else "",
                         "ready": all(cs.ready for cs in (p.status.container_statuses or [])) if (p.status and p.status.container_statuses) else False,
                         "restarts": sum(int(cs.restart_count or 0) for cs in (p.status.container_statuses or [])) if p.status else 0,
                     }
-                    for p in items
-                    if not target_name or p.metadata.name == target_name or target_name in p.metadata.name
-                ]
+                    if target_name or "-o" in command or any("-o=" in t for t in clean):
+                        row["containers"] = [
+                            {
+                                "name": c.name,
+                                "limits": dict((c.resources.limits or {}) if c.resources else {}),
+                                "env": _extract_non_secret_env(c),
+                            }
+                            for c in (getattr(p.spec, "containers", None) or [])
+                        ]
+                    pod_rows.append(row)
+                result["pods"] = pod_rows
             elif k in {"deploy", "deployment", "deployments"}:
                 items = apps.list_namespaced_deployment(ns, _request_timeout=_TIMEOUT).items or []
-                result["deployments"] = [
-                    {
+                dep_rows = []
+                for d in items:
+                    if target_name and d.metadata.name != target_name:
+                        continue
+                    row = {
                         "name": d.metadata.name,
                         "desired": d.spec.replicas if d.spec else 0,
                         "ready": d.status.ready_replicas if d.status else 0,
                         "updated": d.status.updated_replicas if d.status else 0,
                     }
-                    for d in items
-                    if not target_name or d.metadata.name == target_name
-                ]
+                    if target_name or "-o" in command or any("-o=" in t for t in clean):
+                        tpl_c = getattr(getattr(getattr(d.spec, "template", None), "spec", None), "containers", None) or []
+                        row["containers"] = [
+                            {
+                                "name": c.name,
+                                "limits": dict((c.resources.limits or {}) if c.resources else {}),
+                                "env": _extract_non_secret_env(c),
+                            }
+                            for c in tpl_c
+                        ]
+                    dep_rows.append(row)
+                result["deployments"] = dep_rows
             elif k in {"svc", "service", "services"}:
                 items = v1.list_namespaced_service(ns, _request_timeout=_TIMEOUT).items or []
                 result["services"] = [
@@ -1219,6 +1290,60 @@ def execute_inspect_tool(
     snapshot: dict,
 ) -> tuple[InspectCommandRecord, str]:
     """Run real read-only K8s inspect tools when live, or snapshot mock mode when MOCK_MODE=true."""
+    if tool_name == "lookup_runbook":
+        from app.ai.runbook_loader import load_runbooks
+
+        rb_id = str(tool_input.get("runbook_id") or "").strip().lower()
+        query = str(tool_input.get("query") or "").strip().lower()
+        reason = str(tool_input.get("reason") or "Lookup runbook")
+        books = load_runbooks()
+        matches: list[tuple[int, Any]] = []
+        q_tokens = [tok for tok in re.split(r"[\s,;/]+", query) if len(tok) >= 2]
+        for rb in books:
+            if rb_id and rb.id.lower() == rb_id:
+                matches = [(100, rb)]
+                break
+            if q_tokens:
+                sc = 0
+                hay_title = rb.title.lower()
+                hay_kws = " ".join(rb.keywords)
+                hay_trigs = " ".join(rb.triggers).lower()
+                hay_body = rb.content.lower()
+                for tok in q_tokens:
+                    if tok in hay_kws:
+                        sc += 5
+                    if tok in hay_title:
+                        sc += 4
+                    if tok in hay_trigs:
+                        sc += 3
+                    if tok in hay_body:
+                        sc += 1
+                if sc > 0:
+                    matches.append((sc, rb))
+        matches.sort(key=lambda item: item[0], reverse=True)
+        payload = {
+            "available_runbooks": [{"id": b.id, "title": b.title} for b in books],
+            "matched": [
+                {
+                    "id": b.id,
+                    "title": b.title,
+                    "auto_actions": b.auto_actions,
+                    "escalate_when": b.escalate_when,
+                    "content": b.content[:1800],
+                }
+                for _, b in matches[:3]
+            ],
+        }
+        out = json.dumps(payload, indent=2)
+        rec = InspectCommandRecord(
+            tool_name="lookup_runbook",
+            command=f"lookup_runbook(id={rb_id or '-'}, query={query or '-'})",
+            reason=reason,
+            output_preview=out[:300],
+            executed=True,
+        )
+        return rec, out
+
     if getattr(cfg, "MOCK_MODE", False):
         return execute_inspect_placeholder(tool_name, tool_input, snapshot)
     return _execute_inspect_live(tool_name, tool_input, snapshot)

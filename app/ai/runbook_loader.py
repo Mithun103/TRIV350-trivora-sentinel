@@ -12,19 +12,28 @@ from app.ai.schemas import Runbook
 
 logger = logging.getLogger(__name__)
 
-_RUNBOOKS_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "runbooks"
+RUNBOOKS_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "runbooks"
+_RUNBOOKS_DIR = RUNBOOKS_DIR
 _FRONTMATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---\s*\r?\n(.*)$", re.DOTALL)
 
 
-def _parse_runbook(path: Path) -> Runbook | None:
-    raw = path.read_text(encoding="utf-8-sig").lstrip()
-    match = _FRONTMATTER_RE.match(raw)
+def _split_frontmatter(raw_text: str) -> tuple[dict, str] | None:
+    """Extract YAML frontmatter dict and markdown body if present."""
+    match = _FRONTMATTER_RE.match(raw_text.lstrip())
     if not match:
+        return None
+    meta = yaml.safe_load(match.group(1)) or {}
+    return (meta if isinstance(meta, dict) else {}), match.group(2).strip()
+
+
+def _parse_runbook(path: Path) -> Runbook | None:
+    raw = path.read_text(encoding="utf-8-sig")
+    parsed_fm = _split_frontmatter(raw)
+    if parsed_fm is None:
         logger.warning("Skipping runbook without YAML frontmatter: %s", path.name)
         return None
 
-    meta = yaml.safe_load(match.group(1)) or {}
-    body = match.group(2).strip()
+    meta, body = parsed_fm
     return Runbook(
         id=str(meta.get("id", path.stem)),
         title=str(meta.get("title", path.stem)),
@@ -57,11 +66,71 @@ def load_runbooks(runbooks_dir: Path | None = None) -> list[Runbook]:
     return books
 
 
+def _resolve_runbook_path(filename: str, runbooks_dir: Path | None = None) -> Path:
+    """Resolve and validate a single .md runbook path inside the runbooks directory."""
+    clean = Path(str(filename or "").strip()).name
+    if not clean or not clean.lower().endswith(".md"):
+        raise ValueError("A valid .md runbook filename is required")
+    directory = (runbooks_dir or _RUNBOOKS_DIR).resolve()
+    candidate = (directory / clean).resolve()
+    if candidate.parent != directory:
+        raise ValueError("Invalid runbook filename")
+    if not candidate.is_file():
+        raise FileNotFoundError(f"Runbook file not found: {clean}")
+    return candidate
+
+
+def _serialize_runbook_file(path: Path) -> dict:
+    """Read raw markdown and frontmatter metadata for one .md runbook."""
+    raw_markdown = path.read_text(encoding="utf-8-sig")
+    parsed_fm = _split_frontmatter(raw_markdown)
+    meta = parsed_fm[0] if parsed_fm else {}
+    parsed = _parse_runbook(path)
+    return {
+        "filename": path.name,
+        "id": parsed.id if parsed else path.stem,
+        "title": parsed.title if parsed else path.stem,
+        "source_incident": str(meta.get("source_incident") or "").strip(),
+        "created_at": str(meta.get("created_at") or "").strip(),
+        "branches": parsed.branches if parsed else [],
+        "triggers": parsed.triggers if parsed else [],
+        "keywords": parsed.keywords if parsed else [],
+        "content": parsed.content if parsed else raw_markdown.strip(),
+        "raw_markdown": raw_markdown,
+        "bytes": path.stat().st_size,
+    }
+
+
+def list_runbook_files(runbooks_dir: Path | None = None, *, incident_only: bool = True) -> list[dict]:
+    """List .md runbooks (defaulting to incident-converted runbooks only)."""
+    directory = runbooks_dir or _RUNBOOKS_DIR
+    if not directory.exists():
+        return []
+    items = [_serialize_runbook_file(path) for path in sorted(directory.glob("*.md")) if path.is_file()]
+    if incident_only:
+        items = [it for it in items if it.get("source_incident")]
+    items.sort(key=lambda it: (it.get("created_at") or "", it.get("filename") or ""), reverse=True)
+    return items
+
+
+def get_runbook_file(filename: str, runbooks_dir: Path | None = None) -> dict:
+    """Read one validated .md runbook file by filename."""
+    return _serialize_runbook_file(_resolve_runbook_path(filename, runbooks_dir))
+
+
 def _build_search_corpus(watcher_result: dict, snapshot: dict) -> str:
     parts: list[str] = [
         str(watcher_result.get("digest", "")),
         str(watcher_result.get("wake_reason", "")),
     ]
+    for p in snapshot.get("pods", []):
+        parts.append(str(p.get("name", "")))
+        for c in p.get("containers", []):
+            parts.append(f"{c.get('name', '')} {c.get('reason', '')} {c.get('last_reason', '')}")
+    if snapshot.get("app_metrics"):
+        parts.append(str(snapshot.get("app_metrics")))
+    if snapshot.get("probe"):
+        parts.append(str(snapshot.get("probe")))
     for ev in snapshot.get("events", []):
         parts.append(f"{ev.get('reason', '')} {ev.get('message', '')}")
     for log in snapshot.get("logs", []):
@@ -109,11 +178,18 @@ def fetch_runbooks(
             score += 2
             matched_on.append(f"alert_type:{alert_type}")
 
-        # 4. Grep / keyword match against logs, events, and digest
+        # 4. Grep / keyword match against logs, events, pods, and digest
         for kw in rb.keywords:
             if re.search(r"\b" + re.escape(kw) + r"\b", corpus) or kw in corpus:
-                score += 3
+                score += 6
                 matched_on.append(f"grep:{kw}")
+
+        # 5. Penalize runbooks written specifically for a different workload (e.g. shop-service vs api-service)
+        pod_names_str = " ".join(str(p.get("name", "")).lower() for p in snapshot.get("pods", []))
+        if "api-service" in pod_names_str and ("shop-service" in rb.keywords or "chaos-lab v2" in rb.title.lower()) and "api-service" not in rb.keywords:
+            score -= 10
+        elif "shop-service" in pod_names_str and "api-service" in rb.keywords and "shop-service" not in rb.keywords:
+            score -= 10
 
         if score > 0:
             scored.append(

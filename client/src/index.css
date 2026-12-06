@@ -1,0 +1,128 @@
+/* Hallmark · theme: Sentinel Instrument (pure black + orange accent + status red/amber/green) · scope: app · v2.0.0
+ * Hallmark · waive 64 · Martian Mono across UI and telemetry · SRE instrument console material
+ * Hallmark · answered F16 · ::selection, caret-color, and scrollbar-color themed in base.css */
+
+@import "tailwindcss";
+
+@theme {
+  /* Refined Cool-Obsidian Surfaces */
+  --color-paper: #09090b;
+  --color-paper-2: #111115;
+  --color-paper-3: #060608;
+
+  /* Crisp Neutral Slate Ink & Hairlines */
+  --color-ink: #fafafa;
+  --color-ink-2: #c8c8d0;
+  --color-muted: #8b8b96;
+  --color-rule: #222229;
+  --color-rule-2: #34343e;
+
+  /* Copper Accent & Cool Telemetry Blue */
+  --color-accent: #f57c38;
+  --color-accent-hi: #fa9357;
+  --color-accent-ink: #0a0806;
+  --color-accent-soft: #1b1410;
+  --color-focus: #fa9357;
+
+  /* Harmonized Semantic Status */
+  --color-cool: #6ca8f0;
+  --color-cool-soft: #111824;
+  --color-status-ok: #5ec2a6;
+  --color-status-ok-soft: #101917;
+  --color-status-warn: #e0a346;
+  --color-status-warn-soft: #18140e;
+  --color-status-crit: #e6736c;
+  --color-status-crit-soft: #1a1112;
+
+  /* Aliases */
+  --color-ok: #5ec2a6;
+  --color-ok-soft: #101917;
+  --color-warn: #e0a346;
+  --color-warn-soft: #18140e;
+  --color-bad: #e6736c;
+  --color-bad-soft: #1a1112;
+
+  /* Typography */
+  --font-display: "Inter", "Martian Mono", system-ui, sans-serif;
+  --font-body: "Inter", "Martian Mono", system-ui, sans-serif;
+  --font-outlier: "Martian Mono", ui-monospace, monospace;
+
+  /* Radii (Modern rounded SaaS geometry) */
+  --radius-panel: 12px;
+  --radius-card: 10px;
+  --radius-pill: 9999px;
+  --radius-chip: 9999px;
+  --radius-field: 8px;
+
+  /* 4px Spacing Grid */
+  --spacing: 0.25rem;
+}
+
+:root {
+  /* Retained for Landing page compatibility */
+  --color-cool: #7bb2f0;
+  --color-cool-soft: #131c28;
+
+  --rule-hair: 1px;
+  --tick: 10px;
+  --tracking-display: -0.025em;
+  --display-weight: 500;
+  --stretch-display: 100%;
+  --stretch-body: 100%;
+
+  /* Named spacing tokens on 4px grid */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* Canvas & rhythm (used by Landing) */
+  --container: 1440px;
+  --gutter: 64px;
+  --gap-columns: 32px;
+  --section-gap-s: 112px;
+  --section-gap: 136px;
+  --section-gap-l: 168px;
+
+  /* Type scale */
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lead: 1.125rem;
+  --text-title: 1.375rem;
+  --text-section: clamp(2rem, 3vw, 2.75rem);
+  --text-display-s: clamp(2.25rem, 3.6vw, 3.125rem);
+  --text-display: clamp(2.4rem, 4.4vw, 3.75rem);
+
+  /* Motion (<200ms) */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 90ms;
+  --dur-short: 160ms;
+  --dur-long: 190ms;
+
+  /* Z layers */
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+}
+
+@media (max-width: 60rem) {
+  :root {
+    --gutter: 20px;
+    --section-gap-s: 64px;
+    --section-gap: 80px;
+    --section-gap-l: 96px;
+  }
+}
+
+@import "./styles/base.css" layer(base);

@@ -55,9 +55,21 @@ def create_app() -> FastAPI:
     )
     application.include_router(api_router)
 
-    @application.get("/", include_in_schema=False)
-    async def serve_dashboard():
-        return FileResponse(Path(__file__).resolve().parent.parent / "dashboard.html")
+    from fastapi.staticfiles import StaticFiles
+
+    client_dist = Path(__file__).resolve().parent.parent / "client" / "dist"
+    if client_dist.exists():
+        @application.get("/dashboard", include_in_schema=False)
+        async def serve_spa_dashboard():
+            return FileResponse(client_dist / "index.html")
+
+        application.mount("/", StaticFiles(directory=client_dist, html=True), name="client")
+    else:
+        from fastapi.responses import JSONResponse
+
+        @application.get("/", include_in_schema=False)
+        async def serve_missing_client():
+            return JSONResponse({"status": "client_not_built", "hint": "Run `cd client && npm run build`"}, status_code=503)
 
     return application
 

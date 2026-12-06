@@ -46,6 +46,7 @@ _queued_by_scope: dict[str, dict] = {}
 _open_incidents: dict[str, dict] = {}
 _open_workload_incidents: dict[str, dict] = {}
 _healthy_streaks: dict[str, int] = {}
+_monitored_pods: set[str] | None = None  # None = monitor all pods; set[str] = selected pods only
 _locked_incident: dict | None = None
 _in_flight_scope: str | None = None
 _in_flight_workload_key: str | None = None
@@ -151,8 +152,25 @@ def get_monitor_status() -> dict:
         "ai_queue_depth": len(_queued_by_scope),
         "ai_queue_items": _queue_snapshot(),
         "open_incidents": list(_open_incidents.values()),
+        "monitored_pods": sorted(_monitored_pods) if _monitored_pods is not None else None,
         "interval_seconds": int(getattr(cfg, "MONITOR_INTERVAL", 5)),
     }
+
+
+def get_monitored_pods() -> list[str] | None:
+    """Return list of selected pod names, or None when monitoring all pods."""
+    return sorted(_monitored_pods) if _monitored_pods is not None else None
+
+
+def set_monitored_pods(pods: list[str] | None) -> list[str] | None:
+    """Update the set of pods actively monitored in background (None = all)."""
+    global _monitored_pods
+    _monitored_pods = {str(p).strip() for p in pods if str(p).strip()} if pods is not None else None
+    if _latest_payload is not None:
+        _latest_payload["monitored_pods"] = get_monitored_pods()
+        _notify_sse()
+    logger.info("Updated monitored pods filter: %s", "ALL" if _monitored_pods is None else sorted(_monitored_pods))
+    return get_monitored_pods()
 
 
 def resume_monitoring(reason: str = "Manual resume") -> dict:
@@ -229,7 +247,7 @@ def sync_incident_state(incident_doc: dict | None) -> None:
                     _latest_payload["locked_scope"] = None
                     _latest_payload["locked_incident_id"] = None
                     _notify_sse()
-    elif outcome in {"pending", "assigned"}:
+    elif outcome in {"pending", "assigned", "escalated"}:
         updated = False
         for cache in (_open_incidents, _open_workload_incidents):
             for v in cache.values():
@@ -322,7 +340,7 @@ def _enqueue_for_ai(snapshot_dict: dict, watcher_dict: dict) -> bool:
         pending_ttl = float(getattr(cfg, "PENDING_INCIDENT_COOLDOWN_S", 600))
         pending_fresh = open_outcome == "assigned" or (opened_at == 0.0) or ((time.time() - opened_at) < pending_ttl)
         same_issue = (fp == open_fp) or (bool(branch) and branch == open_branch) or (rank >= open_rank)
-        if open_outcome in {"pending", "assigned"} and pending_fresh and same_issue and rank >= open_rank:
+        if open_outcome in {"pending", "assigned", "escalated"} and pending_fresh and same_issue and rank >= open_rank:
             _status["ai_open_incident_skipped"] += 1
             logger.debug(
                 "Skipping AI enqueue — open incident %s (outcome=%s, assigned_to=%s) active for %s",
@@ -443,6 +461,7 @@ async def run_single_cycle() -> dict:
             "ai_live_thinking": _status.get("ai_live_thinking", ""),
             "ai_queue_items": _queue_snapshot(),
             "ai_response": _status["last_ai_response"],
+            "monitored_pods": get_monitored_pods(),
             "ai_live_tick": False,
         }
         _notify_sse()
@@ -459,6 +478,30 @@ async def run_single_cycle() -> dict:
     healthy_candidates: dict[str, tuple[str, str, str]] = {}
 
     for sub_snap in slices:
+        if _monitored_pods is not None and sub_snap.get("pods"):
+            pname = str(sub_snap["pods"][0].get("name", ""))
+            if pname not in _monitored_pods:
+                sc = _derive_scope(sub_snap, {})
+                pod_watcher_dicts.append(
+                    {
+                        "scope": sc,
+                        "queued": False,
+                        "incident_id": "",
+                        "incident_outcome": "",
+                        "assigned_to": "",
+                        "wake": False,
+                        "alert_type": "none",
+                        "status": "paused",
+                        "severity": "none",
+                        "predicted_branch": "unselected",
+                        "wake_reason": "",
+                        "triggers": [],
+                        "fingerprint": "",
+                    }
+                )
+                continue
+        if _monitored_pods is not None and not sub_snap.get("pods") and not _monitored_pods:
+            continue
         if lock_enabled and _locked_incident is not None:
             sc = _derive_scope(sub_snap, {})
             pod_watcher_dicts.append(
@@ -596,6 +639,7 @@ async def run_single_cycle() -> dict:
         "ai_live_thinking": _status.get("ai_live_thinking", ""),
         "ai_queue_items": _queue_snapshot(),
         "ai_response": _status["last_ai_response"],
+        "monitored_pods": get_monitored_pods(),
         "ai_live_tick": False,
     }
     _notify_sse()
@@ -688,7 +732,7 @@ async def _ai_worker_loop() -> None:
                             "rank": entry["rank"],
                             "severity": sev,
                             "branch": branch,
-                            "outcome": "mitigated" if close_st == "mitigated" else "pending",
+                            "outcome": "escalated" if close_st != "resolved" else "pending",
                             "assigned_to": "",
                             "opened_at": time.time(),
                         }

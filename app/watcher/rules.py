@@ -42,7 +42,8 @@ def _eval_pods_and_restarts(snapshot: dict, state: WatcherState, *, track_histor
         in_startup_grace = isinstance(age_s, (int, float)) and age_s < startup_grace_s and total_restarts == 0
         bad_containers = [c for c in containers if c.get("state", "unknown") in BAD_CONTAINER_STATES]
         hard_fail = any(
-            c.get("reason") in HARD_CONTAINER_REASONS or c.get("last_reason") == "OOMKilled"
+            c.get("reason") in HARD_CONTAINER_REASONS
+            or (c.get("last_reason") == "OOMKilled" and not (phase == "Running" and ready and c.get("ready", ready)))
             for c in containers
         )
 
@@ -118,9 +119,9 @@ def _eval_events(snapshot: dict) -> list[TriggerSignal]:
                 continue
             restarts = sum(int(c.get("restarts", 0) or 0) for c in pod_info.get("containers", []))
             age_s = pod_info.get("age_seconds")
-            if reason == "Unhealthy":
-                # Pod recovered (Running + Ready=True, 0 restarts) or is still in startup warmup -> skip probe warmup noise
-                if pod_info.get("phase") == "Running" and pod_info.get("ready") and restarts == 0:
+            if reason in {"Unhealthy", "BackOff"}:
+                # Pod recovered (Running + Ready=True) or is still in startup warmup -> skip stale/warmup probe noise
+                if pod_info.get("phase") == "Running" and pod_info.get("ready"):
                     continue
                 if isinstance(age_s, (int, float)) and age_s < startup_grace_s and restarts == 0:
                     continue

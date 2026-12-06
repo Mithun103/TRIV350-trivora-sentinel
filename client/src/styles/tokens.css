@@ -1,0 +1,101 @@
+@theme static {
+  --color-paper: oklch(9% 0.008 75);
+  --color-paper-2: oklch(12.5% 0.009 75);
+  --color-paper-3: oklch(6.5% 0.007 75);
+  --color-ink: oklch(94% 0.010 80);
+  --color-ink-2: oklch(84% 0.011 80);
+  --color-muted: oklch(68% 0.012 80);
+  --color-rule: oklch(25% 0.010 78);
+  --color-rule-2: oklch(35% 0.011 78);
+
+  --color-accent: oklch(72% 0.17 45);
+  --color-accent-ink: oklch(10% 0.02 45);
+  --color-accent-soft: oklch(20% 0.045 45);
+  --color-focus: oklch(78% 0.15 45);
+
+  --color-cool: oklch(74% 0.12 250);
+  --color-cool-soft: oklch(20% 0.035 250);
+
+  --color-ok: oklch(76% 0.10 210);
+  --color-ok-soft: oklch(20% 0.03 210);
+  --color-warn: oklch(78% 0.15 70);
+  --color-warn-soft: oklch(21% 0.045 70);
+  --color-bad: oklch(68% 0.19 25);
+  --color-bad-soft: oklch(21% 0.045 25);
+  --color-error: oklch(68% 0.19 25);
+  --color-success: oklch(76% 0.10 210);
+
+  --font-display: "Martian Mono", ui-monospace, monospace;
+  --font-body: "Martian Mono", ui-monospace, monospace;
+  --font-outlier: "Martian Mono", ui-monospace, monospace;
+
+  --radius-card: 0px;
+  --radius-pill: 0px;
+  --radius-chip: 0px;
+  --shadow-card: none;
+}
+
+:root {
+  --rule-hair: 1px;
+  --tick: 12px;
+  --tracking-display: -0.025em;
+  --display-weight: 500;
+  --stretch-display: 112.5%;
+  --stretch-body: 87.5%;
+
+  /* Spacing scale (Hallmark) */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  /* Canvas & rhythm */
+  --container: 1440px;
+  --gutter: 64px;
+  --gap-columns: 32px;
+  --section-gap-s: 112px;
+  --section-gap: 136px;
+  --section-gap-l: 168px;
+
+  /* Type scale */
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lead: 1.125rem;
+  --text-title: 1.375rem;
+  --text-section: clamp(2rem, 3vw, 2.75rem);
+  --text-display-s: clamp(2.25rem, 3.6vw, 3.125rem);
+  --text-display: clamp(2.4rem, 4.4vw, 3.75rem);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  /* Z layers */
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+}
+
+@media (max-width: 60rem) {
+  :root {
+    --gutter: 20px;
+    --section-gap-s: 64px;
+    --section-gap: 80px;
+    --section-gap-l: 96px;
+  }
+}
